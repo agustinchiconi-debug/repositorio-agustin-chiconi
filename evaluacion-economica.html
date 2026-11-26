@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Evaluador económico</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: barra superior con las tres secciones; cada sección es una mesa de trabajo
+   (datos a la izquierda / arriba, resultados con semáforo a la derecha / abajo). */
+:root{
+  --bg:#F2F4F1; --surf:#FFFFFF; --surf2:#E7ECE6; --surf3:#DCE3DB;
+  --ink:#16201A; --ink2:#46554C; --ink3:#76857B;
+  --line:#D2D9D1; --line2:#AFBBAF;
+  --acc:#1E5A8C; --acc-b:#DFE9F3;
+  --ok:#1C7448; --ok-b:#DDEFE4;
+  --warn:#9C640A; --warn-b:#F6EBD3;
+  --bad:#AE3129; --bad-b:#F6E0DD;
+  --s1:#1E5A8C; --s2:#C2602B; --s3:#2E8A72; --s4:#7457B8; --s5:#B23F76;
+  --f-head:"Archivo","Segoe UI",system-ui,sans-serif;
+  --f-txt:"Source Sans 3","Segoe UI",system-ui,sans-serif;
+  --f-num:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111613; --surf:#18201B; --surf2:#212B24; --surf3:#2B372F;
+    --ink:#E9EFEA; --ink2:#AFBDB3; --ink3:#7F8F84;
+    --line:#2C372F; --line2:#455349;
+    --acc:#78AEE0; --acc-b:#16283A;
+    --ok:#5CC48F; --ok-b:#14301F;
+    --warn:#E0A54A; --warn-b:#33270F;
+    --bad:#EE8379; --bad-b:#3A1C19;
+    --s1:#78AEE0; --s2:#E8915E; --s3:#5BC2A6; --s4:#A98EEA; --s5:#E77DAE;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111613; --surf:#18201B; --surf2:#212B24; --surf3:#2B372F;
+  --ink:#E9EFEA; --ink2:#AFBDB3; --ink3:#7F8F84;
+  --line:#2C372F; --line2:#455349;
+  --acc:#78AEE0; --acc-b:#16283A;
+  --ok:#5CC48F; --ok-b:#14301F;
+  --warn:#E0A54A; --warn-b:#33270F;
+  --bad:#EE8379; --bad-b:#3A1C19;
+  --s1:#78AEE0; --s2:#E8915E; --s3:#5BC2A6; --s4:#A98EEA; --s5:#E77DAE;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-txt);font-size:15px;line-height:1.5}
+.wrap{max-width:1200px;margin:0 auto;padding-block:16px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--f-head);font-weight:600;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:22px}
+h2{font-size:18px}
+h3{font-size:15px}
+p{margin:0}
+.mono,.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:var(--ink)}
+button{font-size:14px;line-height:1.1;background:var(--surf);border:1px solid var(--line2);border-radius:var(--r);padding:8px 13px;cursor:pointer}
+button:hover{background:var(--surf2)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--surf)}
+button.pri:hover{filter:brightness(1.08);background:var(--acc)}
+button.quiet{background:transparent;border-color:transparent;color:var(--ink2)}
+button.quiet:hover{background:var(--surf2);color:var(--ink)}
+button.small{font-size:13px;padding:5px 9px}
+button.danger:hover{background:var(--bad-b);border-color:var(--bad);color:var(--bad)}
+input,select{background:var(--surf);border:1px solid var(--line2);border-radius:6px;padding:6px 8px;font-size:14px;min-width:0}
+input[type=number]{font-family:var(--f-num);font-size:13px}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--acc)}
+
+/* barra */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding-bottom:12px;border-bottom:1px solid var(--line2)}
+.brand{display:flex;flex-direction:column;gap:1px;margin-right:auto}
+.brand small{color:var(--ink3);font-size:12px}
+.nav{display:inline-flex;border:1px solid var(--line2);border-radius:var(--r);overflow:hidden;background:var(--surf)}
+.nav a{padding:8px 14px;font-size:14px;color:var(--ink2);text-decoration:none;font-family:var(--f-head);font-weight:500}
+.nav a+a{border-left:1px solid var(--line2)}
+.nav a[aria-current="page"]{background:var(--ink);color:var(--bg)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.status{font-size:12px;color:var(--ink3);display:inline-flex;align-items:center;gap:6px}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--ink3);display:inline-block}
+.status.ok i{background:var(--ok)}
+.status.pend i{background:var(--warn)}
+.msg{margin-top:10px;border-radius:var(--r);padding:8px 12px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.msg.info{background:var(--acc-b);color:var(--ink)}
+.msg.err{background:var(--bad-b);color:var(--bad)}
+
+main{margin-top:18px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.grid-side{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.grid2,.grid-side{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surf);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.panel+.panel{margin-top:14px}
+.ph{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.hint{font-size:13px;color:var(--ink3);line-height:1.45}
+.lbl{font-size:12px;color:var(--ink3);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px 14px}
+.f{display:flex;flex-direction:column;gap:3px;min-width:0}
+.f label{font-size:13px;color:var(--ink2)}
+.f .hint{font-size:12px}
+.inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* lista de alternativas */
+.alts{display:flex;flex-direction:column;gap:6px}
+.altbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;width:100%;border-left:4px solid var(--c,var(--line2))}
+.altbtn b{font-weight:600;font-size:14px}
+.altbtn span{font-size:12px;color:var(--ink3);font-family:var(--f-num)}
+.altbtn[aria-pressed="true"]{background:var(--surf2);border-color:var(--ink2);border-left-color:var(--c)}
+@media (max-width:900px){.alts{flex-direction:row;flex-wrap:wrap}.altbtn{width:auto}}
+
+/* tarjetas de resultado */
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--surf2);border-radius:var(--r);padding:9px 11px;min-width:0;border-top:3px solid transparent}
+.kpi .v{font-family:var(--f-num);font-size:19px;font-weight:500;margin-top:2px;word-break:break-word}
+.kpi .s{font-size:12px;color:var(--ink3);margin-top:2px}
+.kpi.ok{border-top-color:var(--ok)} .kpi.ok .v{color:var(--ok)}
+.kpi.warn{border-top-color:var(--warn)} .kpi.warn .v{color:var(--warn)}
+.kpi.bad{border-top-color:var(--bad)} .kpi.bad .v{color:var(--bad)}
+
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:20px;padding:2px 9px;white-space:nowrap}
+.pill.ok{background:var(--ok-b);color:var(--ok)}
+.pill.warn{background:var(--warn-b);color:var(--warn)}
+.pill.bad{background:var(--bad-b);color:var(--bad)}
+.pill.na{background:var(--surf2);color:var(--ink3)}
+
+.verdict{border-radius:var(--r);padding:11px 14px;font-size:14px;line-height:1.55;display:flex;flex-direction:column;gap:6px}
+.verdict.ok{background:var(--ok-b)} .verdict.warn{background:var(--warn-b)} .verdict.bad{background:var(--bad-b)}
+.verdict b{font-weight:600}
+.verdict ul{margin:0;padding-left:18px}
+
+/* tablas */
+.scroll{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-weight:600;font-size:12px;color:var(--ink2);text-align:right;padding:6px 7px;border-bottom:1px solid var(--line2);white-space:nowrap;vertical-align:bottom}
+td{padding:4px 7px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.txt{font-family:var(--f-txt)}
+td input{width:96px;padding:3px 5px;text-align:right}
+td input.w-mes{width:110px;text-align:left}
+td input.w-txt{width:220px;text-align:left;font-family:var(--f-txt)}
+tr.neg td.c{color:var(--bad)}
+.tbl-cmp td{white-space:normal}
+.posneg.pos{color:var(--ok)} .posneg.neg{color:var(--bad)}
+
+.chart{position:relative;height:270px}
+.chart.sm{height:220px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:var(--r);overflow:hidden}
+.seg button{border:none;border-radius:0;padding:6px 11px;font-size:13px;background:var(--surf);color:var(--ink2)}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+
+details.box{border:1px solid var(--line);border-radius:var(--r);padding:0 12px;background:var(--surf)}
+details.box+details.box{margin-top:8px}
+details.box>summary{cursor:pointer;padding:10px 0;font-family:var(--f-head);font-weight:500;font-size:15px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+details.box[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+details.box>div{padding-bottom:12px}
+
+/* semáforo del monitor */
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.ind{background:var(--surf);border:1px solid var(--line);border-left:4px solid var(--line2);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ind.ok{border-left-color:var(--ok)} .ind.warn{border-left-color:var(--warn)} .ind.bad{border-left-color:var(--bad)}
+.ind .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ind .nm{font-size:14px;font-weight:600}
+.ind .v{font-family:var(--f-num);font-size:20px}
+.ind .th{font-size:12px;color:var(--ink3)}
+.ind svg{width:100%;height:30px}
+.alerts{display:flex;flex-direction:column;gap:8px}
+.alert{border-radius:var(--r);padding:9px 12px;font-size:14px;line-height:1.5}
+.alert.bad{background:var(--bad-b)} .alert.warn{background:var(--warn-b)} .alert.ok{background:var(--ok-b)}
+.alert b{font-weight:600}
+
+/* teoría */
+.teo{max-width:780px}
+.teo section{padding:16px 0;border-bottom:1px solid var(--line)}
+.teo h2{margin-bottom:6px}
+.teo h3{margin:12px 0 4px}
+.teo p,.teo li{font-size:15px;line-height:1.62}
+.teo p+p{margin-top:8px}
+.teo ul,.teo ol{margin:6px 0;padding-left:20px}
+.formula{background:var(--surf2);border-radius:var(--r);padding:8px 12px;font-family:var(--f-num);font-size:13.5px;margin:8px 0;overflow-x:auto;white-space:nowrap}
+.crit{border-left:3px solid var(--acc);padding:4px 0 4px 12px;margin:8px 0;font-size:14.5px}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.toc a{font-size:13px;color:var(--acc);text-decoration:none;border:1px solid var(--line2);border-radius:20px;padding:3px 10px;background:var(--surf)}
+.ex{font-size:12px;font-weight:600;color:var(--warn);background:var(--warn-b);border-radius:20px;padding:2px 9px}
+.conf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--warn-b);border-radius:var(--r);padding:8px 12px;margin-top:10px;font-size:14px}
+@media (max-width:560px){h1{font-size:19px}.nav a{padding:8px 10px;font-size:13px}.kpi .v{font-size:17px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Evaluador económico</h1>
+      <small>Inversiones · Monitor de salud financiera · Índices</small>
+    </div>
+    <nav class="nav" aria-label="Secciones">
+      <a href="#inversiones" id="navInv">Inversiones</a><a href="#monitor" id="navMon">Monitor</a><a href="#indices" id="navIdx">Índices</a>
+    </nav>
+    <div class="tools">
+      <span class="status" id="status"><i></i><span id="statusTxt">Guardado en este navegador</span></span>
+      <button class="small" id="bXlsx" type="button">Exportar Excel</button>
+      <button class="small" id="bJson" type="button">Respaldo .json</button>
+      <button class="small" id="bImp" type="button">Importar</button>
+      <input type="file" id="fileImp" accept=".json,.xlsx,application/json" hidden>
+    </div>
+  </header>
+  <div id="flash" hidden></div>
+  <main id="main"></main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+"use strict";
+/* ================================================================
+   CÁLCULO (funciones puras)
+   ================================================================ */
+/*CALC-START*/
+function perRate(pctAnual, unidad){const i=(+pctAnual||0)/100;return unidad==="meses"?Math.pow(1+i,1/12)-1:i}
+function annualize(r, unidad){return r==null?null:(unidad==="meses"?Math.pow(1+r,12)-1:r)}
+function npv(cfs,r){let s=0;for(let t=0;t<cfs.length;t++)s+=cfs[t]/Math.pow(1+r,t);return s}
+function signChanges(cfs){let c=0,prev=0;for(const x of cfs){if(Math.abs(x)<1e-9)continue;const s=x>0?1:-1;if(prev&&s!==prev)c++;prev=s}return c}
+/* TIR: busca todos los cambios de signo del VAN en una grilla y afina por bisección */
+function irr(cfs){
+  const sc=signChanges(cfs);
+  if(sc===0)return {r:null,roots:0,sc};
+  const grid=[];for(let r=-0.95;r<0.5;r+=0.0025)grid.push(r);for(let r=0.5;r<=10;r+=0.02)grid.push(r);
+  const roots=[];let pr=grid[0],pv=npv(cfs,pr);
+  for(let k=1;k<grid.length;k++){
+    const r=grid[k],v=npv(cfs,r);
+    if(isFinite(v)&&isFinite(pv)&&(pv===0||pv*v<0)){
+      let lo=pr,hi=r,flo=pv;
+      for(let j=0;j<70;j++){const m=(lo+hi)/2,fm=npv(cfs,m);if(flo*fm<=0)hi=m;else{lo=m;flo=fm}}
+      roots.push((lo+hi)/2);
+    }
+    pr=r;pv=v;
+  }
+  if(!roots.length)return {r:null,roots:0,sc};
+  /* con varias raíces, la más cercana a 0 suele ser la económicamente relevante */
+  roots.sort((a,b)=>Math.abs(a)-Math.abs(b));
+  return {r:roots[0],roots:roots.length,sc};
+}
+function mirr(cfs,r){
+  const n=cfs.length-1;if(n<1)return null;
+  let fv=0,pv=0;
+  cfs.forEach((c,t)=>{if(c>0)fv+=c*Math.pow(1+r,n-t);else pv+=-c/Math.pow(1+r,t)});
+  if(pv<=0||fv<=0)return null;
+  return Math.pow(fv/pv,1/n)-1;
+}
+function payback(vals){
+  let acc=0,prev=0;
+  for(let t=0;t<vals.length;t++){
+    prev=acc;acc+=vals[t];
+    if(acc>=0&&t>0&&prev<0){
+      const frac=vals[t]!==0?(-prev)/vals[t]:0;
+      let again=false,a2=acc;for(let u=t+1;u<vals.length;u++){a2+=vals[u];if(a2<-1e-6){again=true;break}}
+      return {t:(t-1)+frac,again};
+    }
+    if(t===0&&acc>=0)return {t:0,again:false};
+  }
+  return null;
+}
+function loanSchedule(P,r,plazo,gracia,sistema){
+  const out=[];let saldo=P;const g=Math.max(0,Math.round(gracia||0)),n=Math.max(1,Math.round(plazo||1));
+  const cuotaF=r===0?P/n:P*r/(1-Math.pow(1+r,-n));
+  for(let k=1;k<=g+n;k++){
+    const int=saldo*r;let am;
+    if(k<=g)am=0;else if(sistema==="aleman")am=P/n;else am=cuotaF-int;
+    if(k===g+n)am=saldo;
+    saldo=Math.max(0,saldo-am);
+    out[k]={int,am,cuota:int+am,saldo};
+  }
+  return out;
+}
+/* Evalúa una alternativa. o = multiplicadores para sensibilidad/escenarios */
+function evaluar(a,unidad,o){
+  o=o||{};
+  const bm=o.ben!=null?o.ben:1,cm=o.costo!=null?o.costo:1,im=o.inv!=null?o.inv:1;
+  const tasa=o.tasa!=null?o.tasa:a.tasa;
+  const n=Math.max(1,Math.round(a.n||1)),i=perRate(tasa,unidad),gc=perRate(a.growC,unidad),gb=perRate(a.growB,unidad);
+  const fin=a.fin||{};const finOn=!!fin.on&&(+fin.pct>0);
+  const P=finOn?(+a.inv||0)*im*Math.min(100,+fin.pct||0)/100:0;
+  const sch=finOn?loanSchedule(P,perRate(fin.tasa,unidad),fin.plazo,fin.gracia,fin.sistema):[];
+  const rows=[];let acc=0,caja=(+a.caja||0);
+  for(let t=0;t<=n;t++){
+    const inv=t===0?(+a.inv||0)*im:0;
+    const ben=t>=1?(+a.ben||0)*bm*Math.pow(1+gb,t-1):0;
+    const costo=t>=1?(+a.costo||0)*cm*Math.pow(1+gc,t-1):0;
+    const extra=+((a.extra||{})[t])||0;
+    const resid=t===n?(+a.resid||0):0;
+    const op=ben-costo+extra;
+    const neto=-inv+op+resid;
+    const vac=neto/Math.pow(1+i,t);acc+=vac;
+    let cuota=0,int=0;
+    if(finOn){
+      if(sch[t]){cuota=sch[t].cuota;int=sch[t].int}
+      if(t===n&&sch.length-1>n)cuota+=sch[n]?sch[n].saldo:0; /* saldo pendiente al final del horizonte */
+    }
+    const prest=t===0?P:0;
+    const eq=neto+prest-cuota;
+    caja+=eq;
+    rows.push({t,inv,ben,costo,extra,resid,op,neto,vac,acc,prest,cuota,int,eq,caja,dscr:cuota>0?op/cuota:null});
+  }
+  const cfs=rows.map(r=>r.neto),eqs=rows.map(r=>r.eq);
+  const van=acc;
+  const T=irr(cfs),TE=finOn?irr(eqs):null;
+  const pvPos=rows.reduce((s,r)=>s+(r.ben+r.resid+Math.max(0,r.extra))/Math.pow(1+i,r.t),0);
+  const pvNeg=rows.reduce((s,r)=>s+(r.inv+r.costo+Math.max(0,-r.extra))/Math.pow(1+i,r.t),0);
+  const inv0=rows[0].inv;
+  let minDscr=null,minDscrT=null;rows.forEach(r=>{if(r.dscr!=null&&(minDscr==null||r.dscr<minDscr)){minDscr=r.dscr;minDscrT=r.t}});
+  let minCaja=Infinity,minCajaT=0,firstNeg=null;rows.forEach(r=>{if(r.caja<minCaja){minCaja=r.caja;minCajaT=r.t}if(firstNeg==null&&r.caja<-0.5)firstNeg=r.t});
+  return {
+    rows,n,i,van,finOn,P,
+    tir:annualize(T.r,unidad),tirRoots:T.roots,tirSc:T.sc,
+    tirm:annualize(mirr(cfs,i),unidad),
+    vae:i===0?van/n:van*i/(1-Math.pow(1+i,-n)),
+    pbS:payback(cfs),pbD:payback(rows.map(r=>r.vac)),
+    bc:pvNeg>0?pvPos/pvNeg:null,
+    ir:inv0>0?1+van/inv0:null,
+    vanEq:finOn?npv(eqs,i):null,tirEq:finOn&&TE?annualize(TE.r,unidad):null,
+    minDscr,minDscrT,minCaja,minCajaT,firstNeg,
+    loanBeyond:finOn&&sch.length-1>n
+  };
+}
+/* Puntos de quiebre: cuánto puede cambiar cada variable antes de que algo se rompa */
+function quiebres(a,unidad){
+  const base=evaluar(a,unidad);
+  const lin=(key)=>{const v0=evaluar(a,unidad,{[key]:0}).van,v1=base.van;if(Math.abs(v1-v0)<1e-9)return null;const x=-v0/(v1-v0);return (x-1)*100};
+  const ben=lin("ben"),costo=lin("costo"),inv=lin("inv");
+  let dscr=null;
+  if(base.finOn){
+    let m=0;base.rows.forEach(r=>{if(r.cuota>0&&r.ben>0)m=Math.max(m,(r.cuota+r.costo-r.extra)/r.ben)});
+    dscr=(m-1)*100;
+  }
+  let caja=null;
+  const minC=m=>evaluar(a,unidad,{ben:m}).minCaja;
+  if(base.minCaja<0)caja="ya";
+  else{let lo=0,hi=1;if(minC(0)>=0)caja=-100;else{for(let k=0;k<50;k++){const mm=(lo+hi)/2;if(minC(mm)>=0)hi=mm;else lo=mm}caja=(hi-1)*100}}
+  return {ben,costo,inv,tir:base.tir,dscr,caja};
+}
+function tornado(a,unidad,pct){
+  const s=pct/100,base=evaluar(a,unidad).van;
+  const vars=[["ben","Beneficios"],["costo","Costos"],["inv","Inversión"],["tasa","Tasa"]];
+  return vars.map(([k,nm])=>{
+    const lo=k==="tasa"?evaluar(a,unidad,{tasa:a.tasa*(1-s)}).van:evaluar(a,unidad,{[k]:1-s}).van;
+    const hi=k==="tasa"?evaluar(a,unidad,{tasa:a.tasa*(1+s)}).van:evaluar(a,unidad,{[k]:1+s}).van;
+    return {k,nm,lo,hi,base,amp:Math.abs(hi-lo)};
+  }).sort((x,y)=>y.amp-x.amp);
+}
+function incremental(a,b,unidad){
+  const ea=evaluar(a,unidad),eb=evaluar(b,unidad);
+  const n=Math.max(ea.n,eb.n),cfs=[];
+  for(let t=0;t<=n;t++)cfs.push((eb.rows[t]?eb.rows[t].neto:0)-(ea.rows[t]?ea.rows[t].neto:0));
+  const i=perRate(a.tasa,unidad);
+  const T=irr(cfs);
+  return {cfs,van:npv(cfs,i),tir:annualize(T.r,unidad),roots:T.roots,dInv:eb.rows[0].inv-ea.rows[0].inv,sameN:ea.n===eb.n};
+}
+
+/* ---------- Monitor ---------- */
+const MCOLS=[
+  ["mes","Mes","aaaa-mm"],
+  ["ing","Ingresos","todo lo cobrado o facturado en el mes"],
+  ["egF","Egresos fijos","sueldos, seguros, hangar, servicios"],
+  ["egV","Egresos variables","combustible, aceite, insumos: crecen con la actividad"],
+  ["cuotas","Cuotas de deuda","capital + interés pagados en el mes"],
+  ["intereses","Intereses","la parte de interés de esas cuotas"],
+  ["horas","Horas / unidades","horas voladas o unidades vendidas"],
+  ["caja","Caja al cierre","bancos + efectivo + plazos fijos disponibles"],
+  ["cobrar","Por cobrar","socios o clientes que deben"],
+  ["stock","Stock","combustible, repuestos, mercadería"],
+  ["prov","Deuda proveedores","facturas a pagar"],
+  ["pasCte","Pasivo < 1 año","todo lo que vence dentro de 12 meses"],
+  ["pasTot","Pasivo total","todas las deudas"],
+  ["patr","Patrimonio neto","activos − pasivos"],
+  ["actTot","Activo total","todo lo que se tiene (aviones incluidos)"],
+  ["resAcum","Resultados acumulados","superávits de años anteriores no gastados"],
+  ["reserva","Fondo de reserva","saldo apartado para overhaul / mantenimiento mayor"]
+];
+function addMonth(ym,k){const [y,m]=ym.split("-").map(Number);const d=new Date(Date.UTC(y,m-1+k,1));return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")}
+function sortMeses(ms){return ms.slice().sort((a,b)=>a.mes<b.mes?-1:a.mes>b.mes?1:0)}
+const nz=v=>(v===""||v==null||isNaN(+v))?null:+v;
+function indicadores(meses,idx,k,P){
+  const w=meses.slice(Math.max(0,idx-k+1),idx+1),kk=w.length,last=meses[idx];
+  const sum=f=>w.reduce((s,m)=>s+(nz(m[f])||0),0);
+  const ing=sum("ing"),egF=sum("egF"),egV=sum("egV"),cuotas=sum("cuotas"),intereses=sum("intereses"),horas=sum("horas");
+  const g=f=>nz(last[f]);
+  const caja=g("caja"),cobrar=g("cobrar"),stock=g("stock"),prov=g("prov"),pasCte=g("pasCte"),pasTot=g("pasTot"),patr=g("patr"),actTot=g("actTot"),resAcum=g("resAcum"),reserva=g("reserva");
+  const res=ing-egF-egV,flujo=res-cuotas,gastos=egF+egV+cuotas;
+  const mc=ing>0?(ing-egV)/ing:null;
+  const pe=mc&&mc>0?egF/mc:null;
+  const o={k:kk,ing,egF,egV,cuotas,intereses,horas,res,flujo,caja};
+  o.margen=ing>0?res/ing*100:null;
+  o.pe=pe!=null?pe/kk:null;
+  o.ms=pe!=null&&ing>0?(ing-pe)/ing*100:null;
+  o.peHoras=horas>0&&ing-egV>0?egF/((ing-egV)/horas)/kk:null;
+  o.horasMes=horas/kk;
+  o.mesesCaja=caja!=null&&gastos>0?caja/(gastos/kk):null;
+  o.runway=caja!=null?(flujo<0?caja/(-flujo/kk):Infinity):null;
+  o.dscr=cuotas>0?res/cuotas:(cuotas===0?Infinity:null);
+  o.icob=intereses>0?res/intereses:Infinity;
+  const actCte=(caja||0)+(cobrar||0)+(stock||0);
+  o.liq=pasCte>0&&caja!=null?actCte/pasCte:null;
+  o.acida=pasCte>0&&caja!=null?((caja||0)+(cobrar||0))/pasCte:null;
+  o.endeud=patr>0&&pasTot!=null?pasTot/patr:null;
+  o.dso=cobrar!=null&&ing>0?cobrar/(ing/kk/30):null;
+  o.dio=stock!=null&&egV>0?stock/(egV/kk/30):null;
+  o.dpo=prov!=null&&(egF+egV)>0?prov/((egF+egV)/kk/30):null;
+  o.ciclo=o.dso!=null&&o.dio!=null&&o.dpo!=null?o.dso+o.dio-o.dpo:null;
+  if(reserva!=null&&+P.reservaHora>0){
+    let need=+P.reservaBase||0;for(let j=0;j<=idx;j++)need+=(nz(meses[j].horas)||0)*(+P.reservaHora);
+    o.resNec=need;o.reserva=reserva;o.resCob=need>0?reserva/need*100:null;
+  }else o.resCob=null;
+  if(actTot>0&&pasTot>0&&patr!=null&&pasCte!=null){
+    const x1=(actCte-pasCte)/actTot,x2=(resAcum||0)/actTot,x3=(res*(12/kk))/actTot,x4=patr/pasTot;
+    o.z=6.56*x1+3.26*x2+6.72*x3+1.05*x4;
+  }else o.z=null;
+  return o;
+}
+/* Definición de cada indicador: hacia dónde es mejor y umbrales [rojo, ámbar] */
+const IND=[
+  {k:"margen",nm:"Margen operativo",u:"%",up:true,th:[0,5],d:1,ex:"Resultado ÷ ingresos"},
+  {k:"ms",nm:"Margen de seguridad",u:"%",up:true,th:[10,20],d:1,ex:"Cuánto pueden caer los ingresos antes de perder"},
+  {k:"mesesCaja",nm:"Meses de gastos cubiertos",u:"meses",up:true,th:[3,6],d:1,ex:"Caja ÷ gasto mensual total"},
+  {k:"dscr",nm:"Cobertura de deuda (DSCR)",u:"×",up:true,th:[1,1.25],d:2,ex:"Resultado ÷ cuotas"},
+  {k:"liq",nm:"Liquidez corriente",u:"×",up:true,th:[1,1.5],d:2,ex:"Activo corriente ÷ pasivo < 1 año"},
+  {k:"acida",nm:"Prueba ácida",u:"×",up:true,th:[0.7,1],d:2,ex:"(Caja + por cobrar) ÷ pasivo < 1 año"},
+  {k:"endeud",nm:"Endeudamiento",u:"×",up:false,th:[2,1],d:2,ex:"Pasivo total ÷ patrimonio"},
+  {k:"icob",nm:"Cobertura de intereses",u:"×",up:true,th:[1.5,3],d:1,ex:"Resultado ÷ intereses"},
+  {k:"dso",nm:"Días de cobro",u:"días",up:false,th:[60,30],d:0,ex:"Por cobrar ÷ ingreso diario"},
+  {k:"resCob",nm:"Fondo de reserva cubierto",u:"%",up:true,th:[60,90],d:0,ex:"Fondo real ÷ fondo necesario"},
+  {k:"z",nm:"Altman Z''",u:"",up:true,th:[1.1,2.6],d:2,ex:"Puntaje combinado de quiebra"}
+];
+function semaforo(def,v){
+  if(v==null||isNaN(v))return "na";
+  if(v===Infinity)return def.up?"ok":"bad";
+  const [r,a]=def.th;
+  if(def.up)return v<r?"bad":v<a?"warn":"ok";
+  return v>r?"bad":v>a?"warn":"ok";
+}
+function proyectar(meses,P){
+  const ms=sortMeses(meses);if(!ms.length)return [];
+  const last=ms[ms.length-1];const out=[];let caja=nz(last.caja)||0;
+  const gi=(+P.gIng||0)/100,ge=(+P.gEgr||0)/100;
+  const find=ym=>ms.find(m=>m.mes===ym);
+  const avg=f=>{const w=ms.slice(-3);return w.reduce((s,m)=>s+(nz(m[f])||0),0)/w.length};
+  for(let k=1;k<=(+P.horizonte||12);k++){
+    const mes=addMonth(last.mes,k);
+    const ref=find(addMonth(mes,-12))||find(addMonth(mes,-24));
+    const yrs=ref?(ref.mes===addMonth(mes,-12)?1:2):k/12;
+    const base=f=>ref?(nz(ref[f])||0):avg(f);
+    const ing=base("ing")*Math.pow(1+gi,yrs),egF=base("egF")*Math.pow(1+ge,yrs),egV=base("egV")*Math.pow(1+ge,yrs);
+    let cuotas=nz(last.cuotas)||0;if(P.finDeuda&&mes>P.finDeuda)cuotas=0;
+    const items=(P.items||[]).filter(it=>it.mes===mes);
+    const extra=items.reduce((s,it)=>s+(+it.monto||0),0);
+    caja+=ing-egF-egV-cuotas+extra;
+    out.push({mes,ing,egF,egV,cuotas,extra,items:items.map(it=>it.concepto).join(", "),caja,estacional:!!ref});
+  }
+  return out;
+}
+/*CALC-END*/
+
+/* ================================================================
+   ESTADO, EJEMPLOS Y GUARDADO
+   ================================================================ */
+const KEY="evaluador-economico-v1";
+const uid=()=>Math.random().toString(36).slice(2,9);
+function altBase(nm){return {id:uid(),name:nm,n:10,inv:100000,costo:20000,ben:40000,tasa:12,growC:0,growB:0,resid:0,caja:50000,extra:{},
+  fin:{on:false,pct:60,tasa:10,plazo:5,gracia:0,sistema:"frances"},esc:{pesBen:-20,pesCosto:10,pesInv:10,optBen:15,optCosto:-5,optInv:0},sens:20}}
+function ejemploMaquinas(){
+  const a=altBase("Una máquina");Object.assign(a,{inv:120000,costo:18000,ben:50000,resid:20000,caja:60000,fin:{on:true,pct:70,tasa:10,plazo:5,gracia:0,sistema:"frances"}});
+  const b=altBase("Dos máquinas");Object.assign(b,{inv:240000,costo:34000,ben:78000,resid:40000,caja:60000,fin:{on:true,pct:80,tasa:10,plazo:5,gracia:0,sistema:"frances"}});
+  const c=altBase("Una máquina + tercerizar picos");Object.assign(c,{inv:120000,costo:27000,ben:62000,resid:20000,caja:60000,fin:{on:true,pct:70,tasa:10,plazo:5,gracia:0,sistema:"frances"}});
+  return {unidad:"anios",moneda:"US$",alts:[a,b,c],act:0,cmpA:0,cmpB:1,ejemplo:"maquinas"};
+}
+function ejemploAvion(){
+  const a=altBase("Comprar avión usado");
+  Object.assign(a,{n:10,inv:95000,costo:37500,ben:57000,tasa:8,resid:45000,caja:60000,extra:{6:-35000},
+    fin:{on:true,pct:50,tasa:9,plazo:5,gracia:0,sistema:"frances"}});
+  const b=altBase("Alquilar avión por hora");
+  Object.assign(b,{n:10,inv:0,costo:46500,ben:57000,tasa:8,resid:0,caja:60000,extra:{},fin:{on:false,pct:0,tasa:9,plazo:5,gracia:0,sistema:"frances"}});
+  return {unidad:"anios",moneda:"US$",alts:[a,b],act:0,cmpA:1,cmpB:0,ejemplo:"avion"};
+}
+function ejemploMonitor(){
+  const horas=[150,160,145,120,100,85,70,75,90,110,120,112];
+  const meses=[];let caja=70000,cobrar=4500,deuda=40000,reserva=15000,resAcum=20000;
+  for(let j=0;j<12;j++){
+    const mes=addMonth("2025-12",j),h=horas[j];
+    const tarifa=170,costoH=105*Math.pow(1.012,j);
+    const ing=Math.round(h*tarifa+4000),egV=Math.round(h*costoH),egF=Math.round(9000*Math.pow(1.015,j));
+    const int=Math.round(deuda*0.012),cuota=1800,am=cuota-int;deuda=Math.max(0,deuda-am);
+    const aporte=j%3===0?2000:0;reserva+=aporte;
+    caja+=ing-egF-egV-cuota-aporte;
+    cobrar=Math.round(cobrar*1.06);
+    const res=ing-egF-egV;resAcum+=res-int;
+    const prov=Math.round(3500+j*120),pasCte=Math.round(prov+Math.min(deuda,21600)),patr=Math.round(170000+resAcum-20000);
+    const actTot=Math.round(caja+cobrar+6000+reserva+150000);
+    meses.push({mes,ing,egF,egV,cuotas:cuota,intereses:int,horas:h,caja:Math.round(caja),cobrar,stock:6000,prov,pasCte,pasTot:Math.round(prov+deuda),patr:Math.round(actTot-prov-deuda),actTot,resAcum:Math.round(resAcum),reserva});
+  }
+  return {nombre:"Aeroclub (datos de ejemplo)",meses,base:3,
+    P:{reservaHora:30,reservaBase:20000,gIng:0,gEgr:8,cajaMin:10000,horizonte:12,finDeuda:"",items:[{id:uid(),mes:"2027-03",monto:-14000,concepto:"Inspección anual + cambio de cilindro"},{id:uid(),mes:"2027-01",monto:6000,concepto:"Bautismos de vuelo (temporada)"}]},
+    ejemplo:true};
+}
+function estadoInicial(){return {v:1,inv:Object.assign(ejemploMaquinas(),{ejemplo:true}),mon:ejemploMonitor()}}
+let S=null,DB=null,DL=null,saveTimer=null,charts={};
+function cargarLocal(){try{const t=localStorage.getItem(KEY);if(t){const s=JSON.parse(t);if(s&&s.inv&&s.mon)return s}}catch(e){}return null}
+function setStatus(cls,txt){const el=document.getElementById("status");el.className="status "+(cls||"");document.getElementById("statusTxt").textContent=txt}
+function guardar(){
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  if(!DB){setStatus("ok","Guardado en este navegador");return}
+  setStatus("pend","Guardando…");
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    try{await DB.doc("estado/principal").set({json:JSON.stringify(S)});setStatus("ok","Guardado")}
+    catch(e){setStatus("pend","No se pudo guardar en la nube; queda en este navegador")}
+  },900);
+}
+async function conectar(){
+  if(!window.claude||!window.claude.use)return;
+  try{
+    const db=await window.claude.use("db");
+    if(db){
+      const snap=await db.doc("estado/principal").get();
+      DB=db;
+      if(snap.exists){const d=snap.data();try{const s=JSON.parse(d.json);if(s&&s.inv&&s.mon){S=s;render()}}catch(e){}}
+      setStatus("ok","Guardado");
+    }
+  }catch(e){}
+  try{DL=await window.claude.use("downloads")}catch(e){DL=null}
+}
+
+/* ================================================================
+   UTILIDADES DE INTERFAZ
+   ================================================================ */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cur=()=>S.inv.moneda||"$";
+function fm(v,c){if(v==null||isNaN(v))return "—";if(v===Infinity)return "∞";const s=v<0?"−":"";return s+(c||cur())+" "+Math.abs(v).toLocaleString("es-AR",{maximumFractionDigits:0})}
+function fp(v,d){if(v==null||isNaN(v))return "—";if(v===Infinity)return "∞";return v.toLocaleString("es-AR",{minimumFractionDigits:d==null?1:d,maximumFractionDigits:d==null?1:d})}
+function fpct(v,d){return v==null||isNaN(v)?"—":fp(v*100,d)+" %"}
+const uName=()=>S.inv.unidad==="meses"?"meses":"años";
+const uOne=()=>S.inv.unidad==="meses"?"mes":"año";
+function cssv(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+const SERIES=["--s1","--s2","--s3","--s4","--s5"];
+function killCharts(){Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});charts={}}
+function chartBase(){
+  if(!window.Chart)return false;
+  Chart.defaults.color=cssv("--ink2");Chart.defaults.borderColor=cssv("--line");
+  Chart.defaults.font.family=cssv("--f-txt")||"sans-serif";
+  return true;
+}
+function flash(html,cls){const el=$("flash");el.className="msg "+(cls||"info");el.innerHTML=html;el.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(()=>{el.hidden=true},6000)}
+function setPath(obj,path,val){const ks=path.split(".");let o=obj;for(let j=0;j<ks.length-1;j++){if(o[ks[j]]==null)o[ks[j]]={};o=o[ks[j]]}o[ks[ks.length-1]]=val}
+function getPath(obj,path){return path.split(".").reduce((o,k)=>o==null?undefined:o[k],obj)}
+function fld(path,label,hint,opts){
+  opts=opts||{};const v=getPath(S,path);const id="f-"+path.replace(/\./g,"-");
+  return `<div class="f"><label for="${id}">${label}</label><input id="${id}" type="${opts.text?"text":"number"}" ${opts.step?`step="${opts.step}"`:'step="any"'} value="${esc(v==null?"":v)}" data-p="${path}" data-t="${opts.text?"txt":"num"}">${hint?`<span class="hint">${hint}</span>`:""}</div>`;
+}
+
+/* ================================================================
+   SECCIÓN INVERSIONES
+   ================================================================ */
+let invVista="alt"; /* alt | cmp */
+function renderInv(){
+  const I=S.inv,a=I.alts[I.act]||I.alts[0];
+  const evs=I.alts.map(x=>evaluar(x,I.unidad));
+  let h=`<div class="panel" style="margin-bottom:14px"><div class="fields">
+    <div class="f"><label for="g-unidad">Unidad de tiempo</label><select id="g-unidad" data-p="inv.unidad" data-t="txt">
+      <option value="anios" ${I.unidad==="anios"?"selected":""}>Años</option><option value="meses" ${I.unidad==="meses"?"selected":""}>Meses</option></select>
+      <span class="hint">En meses la tasa anual pasa a efectiva mensual y la caja se ve mes a mes.</span></div>
+    <div class="f"><label for="g-moneda">Moneda</label><input id="g-moneda" type="text" maxlength="4" value="${esc(I.moneda)}" data-p="inv.moneda" data-t="txt"><span class="hint">Conviene US$ o moneda constante: no mezclar con tasas nominales.</span></div>
+    <div class="f"><span class="lbl" style="margin-bottom:2px">Cargar ejemplo</span><div class="inline"><button type="button" class="small" data-act="ejMaq">Una o dos máquinas</button><button type="button" class="small" data-act="ejAvi">Aeroclub: avión</button></div><span class="hint">Reemplaza las alternativas actuales (pide confirmación).</span></div>
+  </div><div id="confInv"></div></div>`;
+  h+=`<div class="grid-side"><aside><div class="lbl" style="margin-bottom:6px">Alternativas</div><div class="alts">`;
+  I.alts.forEach((x,k)=>{const e=evs[k];h+=`<button type="button" class="altbtn" style="--c:var(${SERIES[k%5]})" aria-pressed="${invVista==="alt"&&I.act===k}" data-act="alt" data-k="${k}"><b>${esc(x.name)}</b><span>VAN ${fm(e.van)}</span></button>`});
+  h+=`</div><div class="inline" style="margin-top:8px">${I.alts.length<6?`<button type="button" class="small" data-act="addAlt">+ Alternativa</button>`:""}${I.alts.length>1?`<button type="button" class="small" data-act="dupAlt">Duplicar</button>`:""}</div>
+    <button type="button" class="${invVista==="cmp"?"pri":""}" style="width:100%;margin-top:12px" data-act="cmp">Comparar alternativas</button>
+    ${S.inv.ejemplo?`<p class="hint" style="margin-top:10px"><span class="ex">Ejemplo</span> Los números cargados son ilustrativos. Reemplazalos por los tuyos.</p>`:""}
+  </aside><section style="min-width:0">`;
+  h+=invVista==="cmp"?vistaCmp(evs):vistaAlt(a,I.act,evs[I.act]);
+  h+=`</section></div>`;
+  return h;
+}
+function vistaAlt(a,k,e){
+  const P="inv.alts."+k+".";
+  const q=quiebres(a,S.inv.unidad);
+  const tor=tornado(a,S.inv.unidad,+a.sens||20);
+  let h=`<div class="panel"><div class="ph"><div class="inline" style="flex:1"><input id="alt-name" type="text" value="${esc(a.name)}" data-p="${P}name" data-t="txt" aria-label="Nombre de la alternativa" style="font-family:var(--f-head);font-size:17px;font-weight:600;min-width:200px;flex:1;max-width:420px"></div>
+    ${S.inv.alts.length>1?`<button type="button" class="small danger" data-act="delAlt" data-k="${k}">Quitar</button>`:""}</div>
+    <div id="confDel"></div>
+    <div class="fields">
+      ${fld(P+"inv","Inversión inicial","Sale en el período 0.")}
+      ${fld(P+"ben","Beneficio por "+uOne(),"Ingreso o ahorro que genera.")}
+      ${fld(P+"costo","Costo por "+uOne(),"Operación, mantenimiento, seguros.")}
+      ${fld(P+"n","Horizonte ("+uName()+")","Vida útil del activo.",{step:1})}
+      ${fld(P+"tasa","Tasa de descuento anual (%)","Lo que rendiría la plata en otra alternativa de riesgo parecido.",{step:0.1})}
+      ${fld(P+"resid","Valor residual","Lo que vale al final (se cobra en el último período).")}
+      ${fld(P+"growB","Crecimiento anual beneficios (%)","0 = constantes.",{step:0.1})}
+      ${fld(P+"growC","Crecimiento anual costos (%)","Inflación propia de los costos.",{step:0.1})}
+      ${fld(P+"caja","Caja disponible hoy","Plata propia que tenés para poner. Sirve para ver si te alcanza la caja.")}
+    </div></div>`;
+  /* financiación */
+  const f=a.fin;
+  h+=`<details class="box" ${f.on?"open":""} style="margin-top:14px"><summary>Financiación ${f.on?`<span class="pill na">${fp(+f.pct,0)} % financiado</span>`:`<span class="pill na">sin préstamo</span>`}</summary><div>
+    <label class="inline" style="margin-bottom:10px;font-size:14px"><input type="checkbox" id="fin-on" data-p="${P}fin.on" data-t="bool" ${f.on?"checked":""}> Se financia con un préstamo</label>
+    <div class="fields">
+      ${fld(P+"fin.pct","% de la inversión financiado","",{step:1})}
+      ${fld(P+"fin.tasa","Tasa del préstamo anual (%)","",{step:0.1})}
+      ${fld(P+"fin.plazo","Plazo ("+uName()+")","Sin contar la gracia.",{step:1})}
+      ${fld(P+"fin.gracia","Gracia ("+uName()+")","Solo se pagan intereses.",{step:1})}
+      <div class="f"><label for="fin-sis">Sistema</label><select id="fin-sis" data-p="${P}fin.sistema" data-t="txt"><option value="frances" ${f.sistema!=="aleman"?"selected":""}>Francés (cuota fija)</option><option value="aleman" ${f.sistema==="aleman"?"selected":""}>Alemán (amortización fija)</option></select></div>
+    </div>
+    ${e.loanBeyond?`<p class="hint" style="margin-top:8px;color:var(--warn)">El préstamo termina después del horizonte: el saldo pendiente se suma a la última cuota.</p>`:""}
+  </div></details>`;
+  /* resultados */
+  const cl=(v,good,warnLim)=>v==null?"":v>=good?"ok":v>=warnLim?"warn":"bad";
+  const pbTxt=p=>p==null?"No recupera":fp(p.t,1)+" "+uName()+(p.again?" *":"");
+  h+=`<div class="panel" style="margin-top:14px"><div class="ph"><h2>Resultados</h2><span class="hint">Tasa ${fp(+a.tasa,1)} % anual · ${a.n} ${uName()}</span></div>
+  <div class="kpis">
+    <div class="kpi ${e.van>=0?"ok":"bad"}"><div class="lbl">VAN</div><div class="v">${fm(e.van)}</div><div class="s">${e.van>=0?"Crea valor":"Destruye valor"}</div></div>
+    <div class="kpi ${e.tir==null?"":e.tir*100>=+a.tasa?"ok":"bad"}"><div class="lbl">TIR</div><div class="v">${e.tir==null?"—":fpct(e.tir)}</div><div class="s">${e.tirRoots>1?"Hay "+e.tirRoots+" TIR: usá la TIRM":e.tir==null?(e.rows[0].inv===0?"Sin inversión no hay TIR":"No existe"):"vs. tasa "+fp(+a.tasa,1)+" %"}</div></div>
+    <div class="kpi ${e.tirm==null?"":e.tirm*100>=+a.tasa?"ok":"bad"}"><div class="lbl">TIRM</div><div class="v">${fpct(e.tirm)}</div><div class="s">Reinvirtiendo a la tasa</div></div>
+    <div class="kpi ${e.vae>=0?"ok":"bad"}"><div class="lbl">VAE por ${uOne()}</div><div class="v">${fm(e.vae)}</div><div class="s">Para comparar vidas distintas</div></div>
+    <div class="kpi"><div class="lbl">Recupero simple</div><div class="v">${pbTxt(e.pbS)}</div><div class="s">Sin descontar</div></div>
+    <div class="kpi ${e.pbD?"":"bad"}"><div class="lbl">Recupero descontado</div><div class="v">${pbTxt(e.pbD)}</div><div class="s">${e.pbD&&e.pbD.again?"* vuelve a negativo después":"A valor de hoy"}</div></div>
+    <div class="kpi ${cl(e.bc,1,1)}"><div class="lbl">Beneficio / costo</div><div class="v">${e.bc==null?"—":fp(e.bc,2)}</div><div class="s">&gt; 1 conviene</div></div>
+    <div class="kpi ${cl(e.ir,1,1)}"><div class="lbl">Índice de rentabilidad</div><div class="v">${e.ir==null?"—":fp(e.ir,2)}</div><div class="s">VP de flujos ÷ inversión</div></div>
+  </div>`;
+  /* caja y deuda */
+  const cajaCls=e.minCaja<0?"bad":e.minCaja<(+a.inv||0)*0.05?"warn":"ok";
+  h+=`<h3 style="margin:16px 0 8px">¿Lo puedo pagar?</h3><div class="kpis">
+    <div class="kpi ${e.finOn?(e.minDscr>=1.25?"ok":e.minDscr>=1?"warn":"bad"):""}"><div class="lbl">DSCR mínimo</div><div class="v">${e.finOn?fp(e.minDscr,2)+" ×":"—"}</div><div class="s">${e.finOn?"en el "+uOne()+" "+e.minDscrT+" · ≥ 1,25 cómodo":"Sin préstamo"}</div></div>
+    <div class="kpi ${cajaCls}"><div class="lbl">Caja mínima</div><div class="v">${fm(e.minCaja)}</div><div class="s">${e.firstNeg!=null?"Falta plata desde el "+uOne()+" "+e.firstNeg:"en el "+uOne()+" "+e.minCajaT}</div></div>
+    ${e.finOn?`<div class="kpi"><div class="lbl">Préstamo</div><div class="v">${fm(e.P)}</div><div class="s">Cuota ${uOne()} 1: ${fm(e.rows[1]?e.rows[1].cuota:0)}</div></div>
+    <div class="kpi ${e.vanEq>=0?"ok":"bad"}"><div class="lbl">VAN del inversor</div><div class="v">${fm(e.vanEq)}</div><div class="s">TIR de tu plata: ${fpct(e.tirEq)}</div></div>`:""}
+  </div>`;
+  h+=veredictoAlt(a,e,q);
+  h+=`<div class="grid2" style="margin-top:14px"><div><div class="lbl">Valor actual acumulado</div><div class="chart sm"><canvas id="cAcc" role="img" aria-label="Valor actual acumulado por período"></canvas></div><p class="hint">Donde la curva cruza el cero está el recupero descontado.</p></div>
+    <div><div class="lbl">Caja del proyecto${e.finOn?" con el préstamo":""}</div><div class="chart sm"><canvas id="cCaja" role="img" aria-label="Caja acumulada por período"></canvas></div><p class="hint">Caja disponible + flujos − cuotas, sin descontar. Si baja de cero, no alcanza la plata.</p></div></div>
+  </div>`;
+  /* sensibilidad y escenarios */
+  const es=a.esc;
+  const scen=[["Pesimista",{ben:1+es.pesBen/100,costo:1+es.pesCosto/100,inv:1+es.pesInv/100}],["Base",{}],["Optimista",{ben:1+es.optBen/100,costo:1+es.optCosto/100,inv:1+es.optInv/100}]].map(([nm,o])=>[nm,evaluar(a,S.inv.unidad,o)]);
+  const qtxt=(v,lbl,dir)=>{if(v==null)return `<td>—</td>`;return `<td>${v>=0?"+":""}${fp(v,1)} %</td>`};
+  h+=`<div class="panel" style="margin-top:14px"><div class="ph"><h2>Riesgo: escenarios y sensibilidad</h2></div>
+  <div class="grid2"><div style="min-width:0">
+    <h3 style="margin-bottom:6px">Puntos de quiebre</h3>
+    <p class="hint" style="margin-bottom:8px">Cuánto puede cambiar cada dato, solo, antes de que el proyecto deje de convenir o de poder pagarse.</p>
+    <div class="scroll"><table><thead><tr><th>Qué pasa si…</th><th>Límite</th></tr></thead><tbody>
+      <tr><td class="txt">Los beneficios cambian, VAN = 0 con</td>${qtxt(q.ben)}</tr>
+      <tr><td class="txt">Los costos cambian, VAN = 0 con</td>${qtxt(q.costo)}</tr>
+      <tr><td class="txt">La inversión cambia, VAN = 0 con</td>${qtxt(q.inv)}</tr>
+      <tr><td class="txt">La tasa sube, VAN = 0 a (TIR)</td><td>${fpct(q.tir)}</td></tr>
+      ${q.dscr!=null?`<tr><td class="txt">Los beneficios cambian, DSCR = 1 con</td>${qtxt(q.dscr)}</tr>`:""}
+      <tr><td class="txt">Los beneficios cambian, se acaba la caja con</td><td>${q.caja==="ya"?'<span class="pill bad">ya falta caja</span>':q.caja<=-99.9?"nunca":(q.caja>=0?"+":"")+fp(q.caja,1)+" %"}</td></tr>
+    </tbody></table></div>
+    <p class="hint" style="margin-top:6px">Regla práctica: si alguno de estos límites está a menos de 15–20 % del valor cargado, el proyecto es frágil.</p>
+  </div><div style="min-width:0">
+    <div class="inline" style="justify-content:space-between"><h3>VAN si cada dato varía ±</h3><span class="inline"><input id="sens" type="number" step="1" style="width:64px" value="${+a.sens||20}" data-p="${P}sens" data-t="num" aria-label="Porcentaje de variación"><span class="hint">%</span></span></div>
+    <div class="chart sm"><canvas id="cTor" role="img" aria-label="Gráfico de tornado de sensibilidad del VAN"></canvas></div>
+    <p class="hint">La barra más larga es la variable que más tenés que asegurar.</p>
+  </div></div>
+  <h3 style="margin:14px 0 6px">Escenarios</h3>
+  <div class="scroll"><table><thead><tr><th>Escenario</th><th>Beneficios</th><th>Costos</th><th>Inversión</th><th>VAN</th><th>TIR</th><th>DSCR mín.</th><th>Caja mín.</th></tr></thead><tbody>
+    ${scen.map(([nm,ev],j)=>{const pre=j===0?"pes":j===2?"opt":null;const cell=f=>pre?`<td><input id="esc-${pre}${f}" type="number" step="1" value="${es[pre+f]}" data-p="${P}esc.${pre}${f}" data-t="num" aria-label="${nm} ${f} %" style="width:64px"> %</td>`:`<td>0 %</td>`;
+      return `<tr><td class="txt"><b>${nm}</b></td>${cell("Ben")}${cell("Costo")}${cell("Inv")}<td class="posneg ${ev.van>=0?"pos":"neg"}">${fm(ev.van)}</td><td>${fpct(ev.tir)}</td><td>${ev.finOn?fp(ev.minDscr,2):"—"}</td><td class="posneg ${ev.minCaja>=0?"pos":"neg"}">${fm(ev.minCaja)}</td></tr>`}).join("")}
+  </tbody></table></div>
+  <p class="hint" style="margin-top:6px">Un proyecto robusto aguanta el pesimista sin quedarse sin caja, aunque su VAN baje.</p>
+  </div>`;
+  /* tabla de flujos */
+  h+=`<details class="box" style="margin-top:14px"><summary>Tabla de flujos <span class="hint" style="font-family:var(--f-txt)">la columna Extra se edita: gastos o ingresos puntuales</span></summary><div>
+  <p class="hint" style="margin-bottom:8px">En Extra cargá lo que no es parejo: un overhaul (negativo), una segunda compra, un ingreso que arranca más tarde. Positivo suma, negativo resta.</p>
+  <div class="scroll" style="max-height:440px;overflow-y:auto"><table><thead><tr><th>${uOne()}</th><th>Inversión</th><th>Beneficio</th><th>Costo</th><th>Extra</th><th>Residual</th><th>Neto</th><th>Valor actual</th><th>Acumulado</th>${e.finOn?"<th>Préstamo</th><th>Cuota</th><th>DSCR</th>":""}<th>Caja</th></tr></thead><tbody>
+  ${e.rows.map(r=>`<tr><td>${r.t}</td><td>${r.inv?fm(-r.inv):""}</td><td>${r.ben?fm(r.ben):""}</td><td>${r.costo?fm(-r.costo):""}</td>
+    <td><input id="ex-${r.t}" type="number" step="any" value="${a.extra&&a.extra[r.t]!=null?a.extra[r.t]:""}" placeholder="0" data-p="${P}extra.${r.t}" data-t="numOrEmpty" aria-label="Extra en el período ${r.t}"></td>
+    <td>${r.resid?fm(r.resid):""}</td><td class="posneg ${r.neto>=0?"pos":"neg"}">${fm(r.neto)}</td><td>${fm(r.vac)}</td><td class="posneg ${r.acc>=0?"pos":"neg"}">${fm(r.acc)}</td>
+    ${e.finOn?`<td>${r.prest?fm(r.prest):""}</td><td>${r.cuota?fm(-r.cuota):""}</td><td>${r.dscr!=null?`<span class="pill ${r.dscr>=1.25?"ok":r.dscr>=1?"warn":"bad"}">${fp(r.dscr,2)}</span>`:""}</td>`:""}
+    <td class="posneg ${r.caja>=0?"pos":"neg"}">${fm(r.caja)}</td></tr>`).join("")}
+  </tbody></table></div></div></details>`;
+  return h;
+}
+function veredictoAlt(a,e,q){
+  const malos=[],ojo=[],bien=[];
+  if(e.van>=0)bien.push(`El VAN es positivo (${fm(e.van)}): rinde más que el ${fp(+a.tasa,1)} % anual que pediste.`);
+  else malos.push(`El VAN es negativo (${fm(e.van)}): te conviene más dejar la plata rindiendo al ${fp(+a.tasa,1)} %.`);
+  if(e.finOn&&e.minDscr<1)malos.push(`En el ${uOne()} ${e.minDscrT} el proyecto genera ${fp(e.minDscr,2)} por cada 1 que tenés que pagar de cuota: las cuotas se pagan con otra plata.`);
+  else if(e.finOn&&e.minDscr<1.25)ojo.push(`La cobertura de la deuda es justa (DSCR mínimo ${fp(e.minDscr,2)}): una mala racha y no llegás a pagar la cuota.`);
+  if(e.firstNeg!=null)malos.push(`La caja se hace negativa en el ${uOne()} ${e.firstNeg} (mínimo ${fm(e.minCaja)}). Con estos números el proyecto <b>no se puede sostener</b> aunque el VAN sea positivo: hace falta más capital propio, otro plazo de préstamo o una inversión más chica.`);
+  if(e.tirRoots>1)ojo.push(`Los flujos cambian de signo varias veces y hay ${e.tirRoots} TIR posibles: guiate por el VAN y la TIRM.`);
+  if(q.ben!=null&&q.ben>-15&&q.ben<0)ojo.push(`Alcanza con que los beneficios bajen ${fp(-q.ben,1)} % para que el VAN dé cero.`);
+  if(e.pbD&&e.pbD.t>e.n*0.75)ojo.push(`El recupero descontado llega tarde (${fp(e.pbD.t,1)} de ${e.n} ${uName()}): casi toda la ganancia depende de los últimos ${uName()}.`);
+  if(S.inv.unidad==="anios"&&e.finOn)ojo.push(`La caja está calculada por año. Pasá la unidad a meses para ver si algún mes puntual no alcanza.`);
+  const cls=malos.length?"bad":ojo.length?"warn":"ok";
+  const tit=malos.length?"No conviene así como está":ojo.length?"Conviene, con cuidados":"Conviene";
+  return `<div class="verdict ${cls}" style="margin-top:14px"><b>${tit}</b><ul>${[...malos,...ojo,...bien].map(x=>`<li>${x}</li>`).join("")}</ul></div>`;
+}
+function vistaCmp(evs){
+  const I=S.inv,alts=I.alts;
+  const sameN=alts.every(x=>x.n===alts[0].n),sameT=alts.every(x=>+x.tasa===+alts[0].tasa);
+  const key=sameN?"van":"vae";
+  const viable=evs.map(e=>e.van>=0&&e.firstNeg==null&&(!e.finOn||e.minDscr>=1));
+  const ord=alts.map((x,k)=>k).sort((p,q)=>evs[q][key]-evs[p][key]);
+  const bestV=ord.find(k=>viable[k]);
+  let rec;
+  if(bestV==null){
+    rec=`<div class="verdict bad"><b>Ninguna alternativa pasa todos los controles.</b><ul>${alts.map((x,k)=>{const e=evs[k];const r=[];if(e.van<0)r.push("VAN negativo");if(e.firstNeg!=null)r.push("se queda sin caja en el "+uOne()+" "+e.firstNeg);if(e.finOn&&e.minDscr<1)r.push("no cubre las cuotas (DSCR "+fp(e.minDscr,2)+")");return `<li>${esc(x.name)}: ${r.join(", ")}.</li>`}).join("")}</ul></div>`;
+  }else{
+    const b=alts[bestV],eb=evs[bestV];
+    const otros=ord.filter(k=>k!==bestV).map(k=>{const e=evs[k],x=alts[k];
+      if(!viable[k]){const r=[];if(e.van<0)r.push("tiene VAN negativo");if(e.firstNeg!=null)r.push(`se queda sin caja en el ${uOne()} ${e.firstNeg}`);if(e.finOn&&e.minDscr<1)r.push(`no cubre sus cuotas (DSCR ${fp(e.minDscr,2)})`);
+        return `<li><b>${esc(x.name)}</b> se descarta: ${r.join(" y ")}${e.van>=0?`, aunque su VAN sea positivo (${fm(e.van)})`:""}.</li>`}
+      return `<li><b>${esc(x.name)}</b> también es viable, pero queda ${fm(eb[key]-e[key])} abajo en ${key==="van"?"VAN":"VAE"}.</li>`}).join("");
+    rec=`<div class="verdict ok"><b>Recomendación: ${esc(b.name)}</b><ul><li>Es la de mayor ${key==="van"?"VAN":"VAE"} (${fm(eb[key])}) entre las que se pueden pagar sin quedarse sin caja.</li>${otros}</ul></div>`;
+  }
+  const warns=[];
+  if(!sameN)warns.push("Las alternativas tienen horizontes distintos: se ordenan por VAE (valor anual equivalente), no por VAN.");
+  if(!sameT)warns.push("Usan tasas distintas: solo tiene sentido si tienen riesgos distintos. Para comparar proyectos parecidos, poné la misma tasa.");
+  let h=`<div class="panel"><div class="ph"><h2>Comparación</h2><span class="hint">${alts.length} alternativas</span></div>${rec}
+  ${warns.length?`<p class="hint" style="margin-top:8px;color:var(--warn)">${warns.join(" ")}</p>`:""}
+  <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Indicador</th>${alts.map((x,k)=>`<th style="color:var(${SERIES[k%5]})">${esc(x.name)}</th>`).join("")}</tr></thead><tbody>
+  ${[["Inversión",e=>fm(e.rows[0].inv)],["Horizonte",(e,x)=>x.n+" "+uName()],["Tasa",(e,x)=>fp(+x.tasa,1)+" %"],["VAN",e=>`<span class="posneg ${e.van>=0?"pos":"neg"}">${fm(e.van)}</span>`],["TIR",e=>fpct(e.tir)],["TIRM",e=>fpct(e.tirm)],["VAE",e=>fm(e.vae)],["Recupero descontado",e=>e.pbD?fp(e.pbD.t,1)+" "+uName():"no recupera"],["B/C",e=>e.bc==null?"—":fp(e.bc,2)],["Índice de rentabilidad",e=>e.ir==null?"—":fp(e.ir,2)],["DSCR mínimo",e=>e.finOn?`<span class="pill ${e.minDscr>=1.25?"ok":e.minDscr>=1?"warn":"bad"}">${fp(e.minDscr,2)}</span>`:"—"],["Caja mínima",e=>`<span class="posneg ${e.minCaja>=0?"pos":"neg"}">${fm(e.minCaja)}</span>`],["¿Viable?",(e,x,k)=>viable[k]?'<span class="pill ok">sí</span>':'<span class="pill bad">no</span>']]
+    .map(([nm,fn])=>`<tr><td class="txt">${nm}</td>${evs.map((e,k)=>`<td>${fn(e,alts[k],k)}</td>`).join("")}</tr>`).join("")}
+  </tbody></table></div>
+  <div class="grid2" style="margin-top:14px"><div><div class="lbl">Valor actual acumulado</div><div class="chart sm"><canvas id="cCmpAcc" role="img" aria-label="Valor actual acumulado de cada alternativa"></canvas></div></div>
+  <div><div class="lbl">VAN según la tasa</div><div class="chart sm"><canvas id="cCmpSens" role="img" aria-label="VAN de cada alternativa según la tasa de descuento"></canvas></div><p class="hint">Donde cada curva corta el cero está su TIR. Si las curvas se cruzan, el orden depende de la tasa.</p></div></div>
+  <div class="lbl" style="margin-top:12px">Caja de cada alternativa</div><div class="chart sm"><canvas id="cCmpCaja" role="img" aria-label="Caja acumulada de cada alternativa"></canvas></div>
+  </div>`;
+  /* incremental */
+  if(alts.length>=2){
+    const A=Math.min(I.cmpA,alts.length-1),B=Math.min(I.cmpB,alts.length-1);
+    const inc=incremental(alts[A],alts[B],I.unidad);
+    const opt=sel=>alts.map((x,k)=>`<option value="${k}" ${k===sel?"selected":""}>${esc(x.name)}</option>`).join("");
+    const tasaA=+alts[A].tasa;
+    let txt;
+    if(A===B)txt="Elegí dos alternativas distintas.";
+    else{
+      const masInv=inc.dInv>=0;
+      txt=`Pasar de <b>${esc(alts[A].name)}</b> a <b>${esc(alts[B].name)}</b> ${masInv?"exige invertir "+fm(inc.dInv)+" más":"ahorra "+fm(-inc.dInv)+" de inversión"}. Esa diferencia ${inc.van>=0?"<b>agrega</b>":"<b>resta</b>"} ${fm(Math.abs(inc.van))} de VAN`+
+      (inc.tir!=null?` y rinde una TIR incremental de ${fpct(inc.tir)}, ${inc.tir*100>=tasaA?"por encima":"por debajo"} de la tasa de ${fp(tasaA,1)} %.`:".")+
+      (inc.van>=0?" Desde lo económico, la diferencia se justifica.":" Desde lo económico, la diferencia no se justifica.")+
+      (!inc.sameN?" Ojo: los horizontes son distintos y el incremental los rellena con ceros.":"")+(inc.roots>1?" Hay varias TIR incrementales: guiate por el VAN.":"");
+    }
+    h+=`<div class="panel" style="margin-top:14px"><div class="ph"><h2>Análisis incremental</h2><span class="hint">¿Vale la pena la plata extra?</span></div>
+    <div class="inline" style="margin-bottom:10px"><label for="incA" class="hint">Partiendo de</label><select id="incA" data-p="inv.cmpA" data-t="int">${opt(A)}</select><label for="incB" class="hint">pasar a</label><select id="incB" data-p="inv.cmpB" data-t="int">${opt(B)}</select></div>
+    <div class="verdict ${A===B?"warn":inc.van>=0?"ok":"bad"}"><p>${txt}</p></div>
+    ${A!==B?`<div class="scroll" style="margin-top:10px"><table><thead><tr><th>${uOne()}</th>${inc.cfs.map((c,t)=>`<th>${t}</th>`).join("")}</tr></thead><tbody><tr><td class="txt">Diferencia de flujos</td>${inc.cfs.map(c=>`<td class="posneg ${c>=0?"pos":"neg"}">${fm(c)}</td>`).join("")}</tr></tbody></table></div>`:""}
+    <p class="hint" style="margin-top:8px">Así se evalúa "comprar una o dos máquinas": no se mira cada opción sola, sino si lo que agrega la segunda paga lo que cuesta.</p></div>`;
+  }
+  return h;
+}
+function chartsInv(){
+  if(!chartBase())return;
+  const I=S.inv,un=uOne();
+  const money=v=>fm(v);
+  const opts=(extra)=>Object.assign({responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>(c.dataset.label?c.dataset.label+": ":"")+money(c.parsed.y)}}},
+    scales:{y:{ticks:{callback:v=>money(v)},grid:{color:cssv("--line")}},x:{grid:{display:false},ticks:{maxTicksLimit:13},title:{display:true,text:un}}}},extra||{});
+  const zero={id:"zero",afterDraw(c){const y=c.scales.y;if(!y)return;const p=y.getPixelForValue(0);if(p<c.chartArea.top||p>c.chartArea.bottom)return;const g=c.ctx;g.save();g.strokeStyle=cssv("--ink3");g.setLineDash([4,3]);g.beginPath();g.moveTo(c.chartArea.left,p);g.lineTo(c.chartArea.right,p);g.stroke();g.restore()}};
+  if(invVista==="alt"){
+    const k=I.act,a=I.alts[k],e=evaluar(a,I.unidad),col=cssv(SERIES[k%5]);
+    if($("cAcc"))charts.acc=new Chart($("cAcc"),{type:"line",data:{labels:e.rows.map(r=>r.t),datasets:[{label:"Acumulado",data:e.rows.map(r=>Math.round(r.acc)),borderColor:col,backgroundColor:col+"22",fill:"origin",pointRadius:0,borderWidth:2}]},options:opts(),plugins:[zero]});
+    if($("cCaja"))charts.caja=new Chart($("cCaja"),{type:"bar",data:{labels:e.rows.map(r=>r.t),datasets:[{label:"Caja",data:e.rows.map(r=>Math.round(r.caja)),backgroundColor:e.rows.map(r=>r.caja<0?cssv("--bad"):cssv("--ok")),borderRadius:3}]},options:opts(),plugins:[zero]});
+    if($("cTor")){
+      const tor=tornado(a,I.unidad,+a.sens||20);
+      charts.tor=new Chart($("cTor"),{type:"bar",data:{labels:tor.map(t=>t.nm),datasets:[
+        {label:"Dato −"+(a.sens||20)+" %",data:tor.map(t=>[t.base,t.lo]),backgroundColor:cssv("--s2"),grouped:false,barPercentage:.7},
+        {label:"Dato +"+(a.sens||20)+" %",data:tor.map(t=>[t.base,t.hi]),backgroundColor:cssv("--s1"),grouped:false,barPercentage:.7}]},
+        options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,animation:false,
+          plugins:{legend:{display:true,position:"bottom",labels:{boxWidth:12}},tooltip:{callbacks:{label:c=>c.dataset.label+": VAN "+money(c.raw[1])}}},
+          scales:{x:{ticks:{callback:v=>money(v),maxTicksLimit:5},grid:{color:cssv("--line")}},y:{grid:{display:false}}}}});
+    }
+  }else{
+    const evs=I.alts.map(a=>evaluar(a,I.unidad));
+    const n=Math.max(...evs.map(e=>e.n));const labels=[];for(let t=0;t<=n;t++)labels.push(t);
+    const ds=(f)=>I.alts.map((a,k)=>({label:a.name,data:labels.map(t=>evs[k].rows[t]?Math.round(evs[k].rows[t][f]):null),borderColor:cssv(SERIES[k%5]),backgroundColor:cssv(SERIES[k%5]),pointRadius:0,borderWidth:2,borderDash:k%2?[6,4]:[]}));
+    const o2=opts({plugins:{legend:{display:true,position:"bottom",labels:{boxWidth:12}},tooltip:{callbacks:{label:c=>c.dataset.label+": "+money(c.parsed.y)}}}});
+    if($("cCmpAcc"))charts.ca=new Chart($("cCmpAcc"),{type:"line",data:{labels,datasets:ds("acc")},options:o2,plugins:[zero]});
+    if($("cCmpCaja"))charts.cc=new Chart($("cCmpCaja"),{type:"line",data:{labels,datasets:ds("caja")},options:o2,plugins:[zero]});
+    const maxT=Math.max(30,...evs.map(e=>e.tir!=null&&e.tir<2?Math.ceil(e.tir*150):0));
+    const rates=[];for(let r=0;r<=Math.min(maxT,100);r+=Math.max(1,Math.round(maxT/40)))rates.push(r);
+    if($("cCmpSens"))charts.cs=new Chart($("cCmpSens"),{type:"line",data:{labels:rates,datasets:I.alts.map((a,k)=>({label:a.name,data:rates.map(r=>Math.round(evaluar(a,I.unidad,{tasa:r}).van)),borderColor:cssv(SERIES[k%5]),pointRadius:0,borderWidth:2,borderDash:k%2?[6,4]:[]}))},
+      options:opts({plugins:{legend:{display:true,position:"bottom",labels:{boxWidth:12}},tooltip:{callbacks:{title:i=>"Tasa "+i[0].label+" %",label:c=>c.dataset.label+": "+money(c.parsed.y)}}},scales:{y:{ticks:{callback:v=>money(v)},grid:{color:cssv("--line")}},x:{grid:{display:false},title:{display:true,text:"tasa anual %"}}}}),plugins:[zero]});
+  }
+}
+
+/* ================================================================
+   SECCIÓN MONITOR
+   ================================================================ */
+function renderMon(){
+  const M=S.mon,ms=sortMeses(M.meses);M.meses=ms;
+  const P=M.P;
+  let h="";
+  if(!ms.length){
+    h+=`<div class="panel"><h2>Todavía no hay meses cargados</h2><p class="hint" style="margin:6px 0 10px">Cargá al menos un mes con ingresos, egresos y caja. Con tres meses aparecen las tendencias y con doce la proyección estacional.</p><button type="button" class="pri" data-act="addMes">+ Agregar mes</button> <button type="button" data-act="ejMon">Cargar ejemplo del aeroclub</button></div>`;
+    return h+tablaMeses(ms);
+  }
+  const idx=ms.length-1,k=M.base;
+  const cur0=indicadores(ms,idx,k,P);
+  const series={};IND.forEach(d=>series[d.k]=ms.map((m,j)=>indicadores(ms,j,k,P)[d.k]));
+  const proy=proyectar(ms,P);
+  /* alertas */
+  const al=[];
+  IND.forEach(d=>{
+    const v=cur0[d.k],c=semaforo(d,v),s=series[d.k];
+    let worse=0;for(let j=s.length-1;j>0;j--){const a=s[j],b=s[j-1];if(a==null||b==null||!isFinite(a)||!isFinite(b))break;if(d.up?a<b:a>b)worse++;else break}
+    d._c=c;d._worse=worse;
+    const tend=worse>=3?" Además empeora hace "+worse+" meses seguidos.":"";
+    if(c==="bad"||c==="warn")al.push({lvl:c,t:d.nm,x:consejo(d.k,v,cur0)+tend});
+    else if(worse>=3&&c!=="na")al.push({lvl:"warn",t:d.nm+": empeora "+worse+" meses seguidos",x:"Todavía está en verde, pero la tendencia es la señal temprana. Revisá qué cambió."});
+  });
+  const neg=proy.find(p=>p.caja<0),bajo=proy.find(p=>p.caja<(+P.cajaMin||0));
+  if(neg)al.unshift({lvl:"bad",t:"La caja proyectada se hace negativa en "+mesTxt(neg.mes),x:`Con la estacionalidad del último año, el crecimiento de egresos de ${fp(+P.gEgr||0,1)} % y los movimientos planificados, la caja llega a ${fm(neg.caja,cur())}. Tenés ${mesesEntre(ms[idx].mes,neg.mes)} meses para actuar: subir tarifas o cuotas, postergar gastos, cobrar deudas de socios o renegociar cuotas.`});
+  else if(bajo)al.unshift({lvl:"warn",t:"La caja proyectada baja del mínimo en "+mesTxt(bajo.mes),x:`Llega a ${fm(bajo.caja,cur())}, por debajo del colchón de ${fm(+P.cajaMin||0,cur())} que definiste.`});
+  const nBad=al.filter(a=>a.lvl==="bad").length,nWarn=al.filter(a=>a.lvl==="warn").length;
+  const glob=nBad?"bad":nWarn?"warn":"ok";
+  h+=`<div class="panel"><div class="ph"><div><h2>${esc(M.nombre)}</h2><p class="hint">Último mes cargado: ${mesTxt(ms[idx].mes)} · ${ms.length} meses</p></div>
+    <div class="inline"><span class="hint">Base de cálculo</span><span class="seg" role="group" aria-label="Base de cálculo">${[[1,"Último mes"],[3,"3 meses"],[12,"12 meses"]].map(([v,t])=>`<button type="button" aria-pressed="${k===v}" data-act="base" data-v="${v}">${t}</button>`).join("")}</span></div></div>
+    ${M.ejemplo?`<p class="hint" style="margin-bottom:10px"><span class="ex">Ejemplo</span> Son datos inventados de un aeroclub para mostrar cómo funciona. Borralos con "Vaciar" y cargá los tuyos, o importá un Excel.</p>`:""}
+    <div class="verdict ${glob}"><b>${glob==="bad"?nBad+" alerta"+(nBad>1?"s":"")+" roja"+(nBad>1?"s":""):glob==="warn"?nWarn+" señal"+(nWarn>1?"es":"")+" de atención":"Todo en verde"}${glob!=="ok"&&nWarn&&nBad?" y "+nWarn+" de atención":""}</b>
+    <span>Resultado operativo ${k===1?"del mes":"de los últimos "+cur0.k+" meses"}: <b>${fm(cur0.res,cur())}</b> · flujo después de cuotas: <b>${fm(cur0.flujo,cur())}</b> · caja: <b>${fm(cur0.caja,cur())}</b>${cur0.pe!=null?` · punto de equilibrio: <b>${fm(cur0.pe,cur())}</b> de ingresos por mes`:""}${cur0.peHoras!=null?` (<b>${fp(cur0.peHoras,0)}</b> horas/mes; vienen ${fp(cur0.horasMes,0)})`:""}</span></div>
+    ${al.length?`<div class="alerts" style="margin-top:10px">${al.map(a=>`<div class="alert ${a.lvl}"><b>${esc(a.t)}.</b> ${a.x}</div>`).join("")}</div>`:""}
+  </div>`;
+  h+=`<div class="board" style="margin-top:14px">${IND.map(d=>{
+    const v=cur0[d.k],c=d._c,s=series[d.k];
+    const vt=v==null?"—":v===Infinity?(d.k==="dscr"||d.k==="icob"?"sin deuda":"∞"):fp(v,d.d)+(d.u==="%"?" %":d.u==="×"?" ×":d.u?" "+d.u:"");
+    const thTxt=d.up?`rojo < ${fp(d.th[0],d.d)} · verde ≥ ${fp(d.th[1],d.d)}`:`verde ≤ ${fp(d.th[1],d.d)} · rojo > ${fp(d.th[0],d.d)}`;
+    return `<div class="ind ${c}"><div class="row"><span class="nm">${d.nm}</span><span class="pill ${c}">${c==="ok"?"bien":c==="warn"?"atención":c==="bad"?"alerta":"sin datos"}</span></div>
+      <div class="row"><span class="v">${vt}</span>${d._worse>=2?`<span class="hint" style="color:var(--warn)">↘ ${d._worse} meses</span>`:""}</div>
+      ${spark(s,c)}<span class="th">${d.ex} · ${thTxt}</span></div>`}).join("")}</div>`;
+  h+=`<div class="grid2" style="margin-top:14px"><div class="panel"><div class="ph"><h3>Ingresos, egresos y resultado</h3></div><div class="chart"><canvas id="cMonRes" role="img" aria-label="Ingresos, egresos y resultado por mes"></canvas></div></div>
+    <div class="panel"><div class="ph"><h3>Caja real y proyectada</h3><span class="hint">${proy.length&&proy[0].estacional?"proyección con la estacionalidad del año anterior":"proyección con el promedio de los últimos 3 meses"}</span></div><div class="chart"><canvas id="cMonCaja" role="img" aria-label="Caja real y proyectada"></canvas></div></div></div>`;
+  h+=`<div class="panel" style="margin-top:14px"><div class="ph"><h2>Proyección de caja</h2><span class="hint">el sistema de alerta anticipada</span></div>
+  <div class="fields">
+    <div class="f"><label for="m-nombre">Nombre</label><input id="m-nombre" type="text" value="${esc(M.nombre)}" data-p="mon.nombre" data-t="txt"></div>
+    ${fld("mon.P.gIng","Variación anual de ingresos (%)","Frente al mismo mes del año anterior.",{step:0.5})}
+    ${fld("mon.P.gEgr","Variación anual de egresos (%)","Inflación en dólares de combustible, seguros…",{step:0.5})}
+    ${fld("mon.P.cajaMin","Caja mínima (colchón)","Debajo de este valor se enciende la alerta.")}
+    ${fld("mon.P.horizonte","Meses a proyectar","",{step:1})}
+    <div class="f"><label for="m-findeuda">Las cuotas actuales terminan en</label><input id="m-findeuda" type="text" placeholder="aaaa-mm (opcional)" value="${esc(P.finDeuda||"")}" data-p="mon.P.finDeuda" data-t="txt"></div>
+    ${fld("mon.P.reservaHora","Reserva necesaria por hora","Lo que hay que apartar por hora volada para overhaul y mantenimiento mayor. 0 = no usar.")}
+    ${fld("mon.P.reservaBase","Reserva necesaria al inicio","Lo que el fondo ya debería tener el primer mes cargado.")}
+  </div>
+  <h3 style="margin:14px 0 6px">Movimientos planificados</h3><p class="hint" style="margin-bottom:6px">Gastos o ingresos grandes y puntuales que ya sabés que vienen: overhauls, seguros anuales, eventos. Negativo = egreso.</p>
+  <div class="scroll"><table><thead><tr><th>Mes</th><th>Monto</th><th>Concepto</th><th></th></tr></thead><tbody>
+  ${(P.items||[]).map((it,j)=>`<tr><td><input class="w-mes" id="it-mes-${it.id}" type="text" value="${esc(it.mes)}" data-p="mon.P.items.${j}.mes" data-t="txt" aria-label="Mes"></td><td><input id="it-m-${it.id}" type="number" step="any" value="${it.monto}" data-p="mon.P.items.${j}.monto" data-t="num" aria-label="Monto"></td><td><input class="w-txt" id="it-c-${it.id}" type="text" value="${esc(it.concepto)}" data-p="mon.P.items.${j}.concepto" data-t="txt" aria-label="Concepto"></td><td><button type="button" class="small quiet danger" data-act="delItem" data-k="${j}" aria-label="Quitar movimiento">Quitar</button></td></tr>`).join("")}
+  </tbody></table></div><button type="button" class="small" style="margin-top:6px" data-act="addItem">+ Movimiento</button>
+  <details class="box" style="margin-top:12px"><summary>Tabla de la proyección</summary><div><div class="scroll"><table><thead><tr><th>Mes</th><th>Ingresos</th><th>Egresos fijos</th><th>Egresos var.</th><th>Cuotas</th><th>Planificado</th><th>Caja</th></tr></thead><tbody>
+  ${proy.map(p=>`<tr><td>${mesTxt(p.mes)}</td><td>${fm(p.ing,cur())}</td><td>${fm(-p.egF,cur())}</td><td>${fm(-p.egV,cur())}</td><td>${fm(-p.cuotas,cur())}</td><td title="${esc(p.items)}">${p.extra?fm(p.extra,cur()):""}</td><td class="posneg ${p.caja>=(+P.cajaMin||0)?"pos":"neg"}">${fm(p.caja,cur())}</td></tr>`).join("")}
+  </tbody></table></div></div></details></div>`;
+  h+=tablaMeses(ms);
+  return h;
+}
+function consejo(k,v,o){
+  const m={
+    margen:v<0?"Sale más de lo que entra. Hay que subir ingresos (tarifas, cuotas, más horas) o bajar egresos; si no, el déficit se paga con caja hasta que se acaba.":"Hay superávit, pero chico: no alcanza para reservas ni imprevistos.",
+    ms:"Los ingresos están cerca del punto de equilibrio: una caída chica en la actividad te pone en pérdida.",
+    mesesCaja:"Con la caja actual cubrís pocos meses de gastos. Un mes malo o un gasto grande te deja sin margen.",
+    dscr:v<1?"Lo que genera la operación no alcanza para pagar las cuotas: la deuda se está pagando con caja.":"La cobertura de las cuotas es justa.",
+    liq:"Lo que tenés disponible en el corto plazo apenas cubre (o no cubre) lo que vence en el año.",
+    acida:"Sin contar el stock, no llegás a cubrir las deudas de corto plazo.",
+    endeud:"Las deudas son altas frente al patrimonio: cada vez queda menos margen para pedir más.",
+    icob:"El resultado apenas cubre los intereses.",
+    dso:"Se tarda mucho en cobrar: hay plata tuya financiando a socios o clientes. Revisá la morosidad.",
+    resCob:"El fondo para overhaul y mantenimiento mayor está por debajo de lo que debería: el club 'empata' comiéndose el capital de los aviones.",
+    z:"El puntaje combinado de liquidez, rentabilidad y endeudamiento está en zona de riesgo."
+  };return m[k]||"";
+}
+function spark(s,c){
+  const vals=s.map(v=>v==null||!isFinite(v)?null:v);const ok=vals.filter(v=>v!=null);
+  if(ok.length<2)return `<svg viewBox="0 0 100 30" aria-hidden="true"></svg>`;
+  const mn=Math.min(...ok),mx=Math.max(...ok),rg=mx-mn||1,n=vals.length;
+  let d="",started=false,lx=0,ly=0;
+  vals.forEach((v,j)=>{if(v==null){started=false;return}const x=2+j/(n-1)*96,y=27-(v-mn)/rg*24;d+=(started?"L":"M")+x.toFixed(1)+" "+y.toFixed(1)+" ";started=true;lx=x;ly=y});
+  const col=c==="bad"?"var(--bad)":c==="warn"?"var(--warn)":c==="ok"?"var(--ok)":"var(--ink3)";
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle cx="${lx}" cy="${ly}" r="2.2" fill="${col}"/></svg>`;
+}
+const MESES=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+function mesTxt(ym){if(!ym||!/^\d{4}-\d{2}$/.test(ym))return ym||"";const [y,m]=ym.split("-");return MESES[+m-1]+" "+y}
+function mesesEntre(a,b){const [y1,m1]=a.split("-").map(Number),[y2,m2]=b.split("-").map(Number);return (y2-y1)*12+(m2-m1)}
+function tablaMeses(ms){
+  return `<div class="panel" style="margin-top:14px"><div class="ph"><h2>Datos mensuales</h2><div class="inline"><button type="button" class="small" data-act="addMes">+ Mes</button><button type="button" class="small" data-act="ejMon">Ejemplo</button><button type="button" class="small danger" data-act="vaciarMon">Vaciar</button></div></div>
+  <div id="confMon"></div>
+  <p class="hint" style="margin-bottom:8px">Obligatorios: mes, ingresos, egresos fijos, egresos variables y caja. El resto es opcional: cada dato que cargues enciende más indicadores. "+ Mes" copia el último mes para que solo cambies lo distinto. Los egresos no incluyen las cuotas de deuda: van en su columna.</p>
+  <div class="scroll" style="max-height:520px;overflow-y:auto"><table><thead><tr>${MCOLS.map(c=>`<th title="${esc(c[2])}">${c[1]}</th>`).join("")}<th></th></tr></thead><tbody>
+  ${ms.map((m,j)=>`<tr>${MCOLS.map(c=>`<td><input id="m-${j}-${c[0]}" class="${c[0]==="mes"?"w-mes":""}" type="${c[0]==="mes"?"text":"number"}" step="any" value="${m[c[0]]==null?"":esc(m[c[0]])}" data-p="mon.meses.${j}.${c[0]}" data-t="${c[0]==="mes"?"txt":"numOrEmpty"}" aria-label="${c[1]} ${esc(m.mes)}"></td>`).join("")}<td><button type="button" class="small quiet danger" data-act="delMes" data-k="${j}" aria-label="Quitar mes">Quitar</button></td></tr>`).join("")}
+  </tbody></table></div></div>`;
+}
+function chartsMon(){
+  if(!chartBase())return;
+  const M=S.mon,ms=M.meses;if(!ms.length)return;
+  const c=cur(),money=v=>fm(v,c);
+  if($("cMonRes"))charts.mr=new Chart($("cMonRes"),{data:{labels:ms.map(m=>mesTxt(m.mes)),datasets:[
+    {type:"bar",label:"Ingresos",data:ms.map(m=>nz(m.ing)),backgroundColor:cssv("--s1"),borderRadius:3,order:2},
+    {type:"bar",label:"Egresos + cuotas",data:ms.map(m=>(nz(m.egF)||0)+(nz(m.egV)||0)+(nz(m.cuotas)||0)),backgroundColor:cssv("--s2"),borderRadius:3,order:2},
+    {type:"line",label:"Flujo del mes",data:ms.map(m=>(nz(m.ing)||0)-(nz(m.egF)||0)-(nz(m.egV)||0)-(nz(m.cuotas)||0)),borderColor:cssv("--ink"),backgroundColor:cssv("--ink"),pointRadius:3,borderWidth:2,order:1}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},plugins:{legend:{position:"bottom",labels:{boxWidth:12}},tooltip:{callbacks:{label:x=>x.dataset.label+": "+money(x.parsed.y)}}},scales:{y:{ticks:{callback:v=>money(v)},grid:{color:cssv("--line")}},x:{grid:{display:false}}}}});
+  const proy=proyectar(ms,M.P);
+  const labels=ms.map(m=>mesTxt(m.mes)).concat(proy.map(p=>mesTxt(p.mes)));
+  const real=ms.map(m=>nz(m.caja)).concat(proy.map(()=>null));
+  const pr=ms.map((m,j)=>j===ms.length-1?nz(m.caja):null).concat(proy.map(p=>Math.round(p.caja)));
+  const min=labels.map(()=>+M.P.cajaMin||0);
+  if($("cMonCaja"))charts.mc=new Chart($("cMonCaja"),{type:"line",data:{labels,datasets:[
+    {label:"Caja real",data:real,borderColor:cssv("--s1"),backgroundColor:cssv("--s1"),pointRadius:2,borderWidth:2.4},
+    {label:"Proyectada",data:pr,borderColor:cssv("--warn"),backgroundColor:cssv("--warn"),borderDash:[6,4],pointRadius:0,borderWidth:2,segment:{borderColor:x=>x.p1.parsed.y<0?cssv("--bad"):undefined}},
+    {label:"Caja mínima",data:min,borderColor:cssv("--bad"),borderDash:[2,3],pointRadius:0,borderWidth:1.4}]},
+    options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},plugins:{legend:{position:"bottom",labels:{boxWidth:12}},tooltip:{callbacks:{label:x=>x.dataset.label+": "+money(x.parsed.y)}}},scales:{y:{ticks:{callback:v=>money(v)},grid:{color:cssv("--line")}},x:{grid:{display:false},ticks:{maxTicksLimit:12}}}}});
+}
+
+/* ================================================================
+   SECCIÓN ÍNDICES (teoría)
+   ================================================================ */
+function renderIdx(){
+  const T=[["valor","Valor del dinero"],["van","VAN"],["tir","TIR"],["tirm","TIRM"],["vae","VAE"],["recupero","Recupero"],["bc","B/C e IR"],["dscr","DSCR"],["caja","Caja"],["riesgo","Sensibilidad"],["incr","Incremental"],["margen","Margen y equilibrio"],["liq","Liquidez"],["deuda","Endeudamiento"],["dias","Días de cobro"],["reserva","Reserva"],["altman","Altman Z''"],["uso","Cómo usarla"]];
+  return `<div class="teo"><div class="panel"><h2>Índices económicos: qué son, para qué sirven y cómo leerlos</h2>
+  <p class="hint" style="margin-top:4px">La primera mitad sirve para decidir una inversión; la segunda, para vigilar la salud del día a día.</p>
+  <div class="toc">${T.map(([id,t])=>`<a href="#indices" data-goto="${id}">${t}</a>`).join("")}</div>
+
+  <section id="t-valor"><h2>La idea de fondo: el valor del dinero en el tiempo</h2>
+  <p>Un dólar hoy vale más que un dólar dentro de un año, porque hoy lo podés poner a rendir. Lo que rendiría en la mejor alternativa de riesgo parecido es la <b>tasa de descuento</b> o costo de oportunidad. Para comparar plata de distintos momentos, cada flujo se trae al presente:</p>
+  <div class="formula">Valor actual = F<sub>t</sub> / (1 + i)<sup>t</sup></div>
+  <p>Trabajá en dólares o en moneda constante con una tasa real. Si los flujos están en pesos corrientes, la tasa tiene que ser nominal. Mezclar las dos cosas es el error más común en Argentina.</p></section>
+
+  <section id="t-van"><h2>VAN · Valor Actual Neto</h2>
+  <div class="formula">VAN = −Inversión + Σ F<sub>t</sub> / (1 + i)<sup>t</sup></div>
+  <p><b>Qué mide:</b> cuánta riqueza, en plata de hoy, agrega el proyecto por encima de lo que te daría la alternativa a la tasa i.</p>
+  <div class="crit">VAN &gt; 0 conviene · VAN &lt; 0 no conviene · entre alternativas excluyentes con igual horizonte gana el mayor VAN.</div>
+  <p><b>Cuidado:</b> el VAN dice si el negocio es bueno, no si lo podés pagar. Un proyecto puede tener VAN positivo y fundirte en el año 2 por falta de caja. Por eso esta herramienta lo acompaña con el DSCR y la caja.</p></section>
+
+  <section id="t-tir"><h2>TIR · Tasa Interna de Retorno</h2>
+  <div class="formula">TIR = la tasa i* para la que VAN(i*) = 0</div>
+  <p><b>Qué mide:</b> la rentabilidad propia del proyecto, como un porcentaje anual. Es la tasa máxima que podrías pagar por la plata sin perder.</p>
+  <div class="crit">TIR &gt; tasa de descuento: conviene. Cuanto más lejos esté, más margen de error tenés.</div>
+  <p><b>Limitaciones:</b> si los flujos cambian de signo más de una vez (por ejemplo un overhaul a mitad de camino) puede haber varias TIR; supone que reinvertís todo a la misma TIR; y entre proyectos de distinto tamaño puede elegir mal. Si TIR y VAN no coinciden, manda el VAN.</p></section>
+
+  <section id="t-tirm"><h2>TIRM · TIR Modificada</h2>
+  <div class="formula">TIRM = (VF de los flujos positivos a la tasa i ÷ VA de los negativos)<sup>1/n</sup> − 1</div>
+  <p>Corrige los dos problemas de la TIR: los flujos positivos se reinvierten a la tasa de descuento (más realista) y siempre hay un único resultado. Se lee igual: TIRM mayor que la tasa, conviene.</p></section>
+
+  <section id="t-vae"><h2>VAE · Valor Anual Equivalente</h2>
+  <div class="formula">VAE = VAN × i / (1 − (1 + i)<sup>−n</sup>)</div>
+  <p>Reparte el VAN en una cuota pareja por período. Sirve para comparar alternativas de <b>distinta vida útil</b>: un motor que dura 8 años contra otro que dura 12. Gana el de mayor VAE. Si solo hay costos se llama CAUE y gana el menor.</p></section>
+
+  <section id="t-recupero"><h2>Período de recupero (simple y descontado)</h2>
+  <p>Cuánto tiempo tarda en volver la plata invertida. El <b>simple</b> suma los flujos sin descontar; el <b>descontado</b> los suma a valor de hoy y siempre es más largo.</p>
+  <p><b>Para qué sirve:</b> mide riesgo y liquidez, no rentabilidad. Cuanto antes recuperás, menos tiempo estás expuesto a que algo salga mal. Ignora lo que pasa después, así que nunca se usa solo.</p>
+  <div class="crit">Se usa como filtro: "no acepto proyectos que recuperen en más de la mitad de su vida útil".</div></section>
+
+  <section id="t-bc"><h2>Relación Beneficio/Costo e Índice de Rentabilidad</h2>
+  <div class="formula">B/C = VA de los beneficios ÷ VA de los costos (inversión incluida)</div>
+  <div class="formula">IR = VA de los flujos futuros ÷ inversión = 1 + VAN / inversión</div>
+  <p>Los dos dicen lo mismo que el VAN (mayor que 1 ⇔ VAN positivo) pero en forma de eficiencia: cuánto vuelve por cada peso. El IR sirve para <b>elegir cuando la plata no alcanza para todo</b>: se ordenan los proyectos por IR y se eligen de arriba hacia abajo.</p></section>
+
+  <section id="t-dscr"><h2>DSCR · Cobertura del servicio de la deuda</h2>
+  <div class="formula">DSCR = flujo operativo del período ÷ (capital + intereses del período)</div>
+  <p><b>Qué mide:</b> cuántas veces la operación cubre la cuota. Es el índice que miran los bancos y el que más directamente avisa lo que le pasó a la empresa de las dos máquinas.</p>
+  <div class="crit">≥ 1,25 cómodo · entre 1 y 1,25 justo · &lt; 1 la cuota se paga con otra plata (caja, aportes, más deuda): no es sostenible.</div></section>
+
+  <section id="t-caja"><h2>Caja mínima del proyecto</h2>
+  <p>Partiendo de la plata que tenés hoy, se suman los flujos y se restan las cuotas período a período, sin descontar. Si en algún momento da negativo, <b>no lo podés hacer así</b>, aunque el VAN sea bueno. Las salidas son poner más capital propio, alargar el préstamo, poner período de gracia o achicar la inversión.</p></section>
+
+  <section id="t-riesgo"><h2>Escenarios, sensibilidad y puntos de quiebre</h2>
+  <p>El VAN es tan bueno como los números que le cargás, y los beneficios futuros casi siempre son lo más incierto.</p>
+  <ul><li><b>Escenarios:</b> repetís el cálculo con un caso pesimista y uno optimista. Un buen proyecto sobrevive al pesimista sin quedarse sin caja.</li>
+  <li><b>Tornado:</b> movés cada dato ±20 % por separado. La barra más larga es la variable que más tenés que asegurar antes de invertir.</li>
+  <li><b>Punto de quiebre:</b> cuánto puede caer cada dato antes de que el VAN dé cero, el DSCR baje de 1 o se acabe la caja. Si el margen es menor a 15–20 %, el proyecto es frágil.</li></ul></section>
+
+  <section id="t-incr"><h2>Análisis incremental</h2>
+  <p>Para elegir entre una opción chica y una grande no alcanza con mirarlas por separado: se evalúa <b>la diferencia</b> de flujos entre las dos. Si el VAN de esa diferencia es positivo (o su TIR supera la tasa), la plata extra se justifica. Es la pregunta correcta para "¿compramos una o dos máquinas?": ¿lo que agrega la segunda paga lo que cuesta?</p></section>
+
+  <section id="t-margen"><h2>Margen operativo, punto de equilibrio y margen de seguridad</h2>
+  <div class="formula">Margen = (ingresos − egresos) ÷ ingresos</div>
+  <div class="formula">Punto de equilibrio = egresos fijos ÷ (1 − egresos variables ÷ ingresos)</div>
+  <div class="formula">Margen de seguridad = (ingresos − punto de equilibrio) ÷ ingresos</div>
+  <p>El margen dice si entra más de lo que sale. El punto de equilibrio dice cuánto hay que facturar (o cuántas horas volar) para no perder. El margen de seguridad dice cuánto pueden caer los ingresos antes de entrar en pérdida.</p>
+  <div class="crit">Margen &lt; 0 alerta · 0–5 % atención. Margen de seguridad &lt; 10 % alerta · 10–20 % atención.</div>
+  <p>En el aeroclub, el punto de equilibrio en horas es la cifra clave: si se necesitan 100 horas por mes y se vuelan 85, cada mes se pierde plata.</p></section>
+
+  <section id="t-liq"><h2>Liquidez corriente, prueba ácida y meses de caja</h2>
+  <div class="formula">Liquidez corriente = (caja + por cobrar + stock) ÷ deudas que vencen en el año</div>
+  <div class="formula">Prueba ácida = (caja + por cobrar) ÷ deudas que vencen en el año</div>
+  <div class="formula">Meses de gastos cubiertos = caja ÷ gasto mensual (con cuotas)</div>
+  <p>Miden si podés pagar lo que vence pronto. La prueba ácida saca el stock porque no siempre se vende rápido. Los meses de caja son el colchón: cuánto aguantás si un mes no entra nada.</p>
+  <div class="crit">Liquidez &lt; 1 alerta · Ácida &lt; 0,7 alerta · Caja &lt; 3 meses alerta, 3–6 atención.</div></section>
+
+  <section id="t-deuda"><h2>Endeudamiento y cobertura de intereses</h2>
+  <div class="formula">Endeudamiento = pasivo total ÷ patrimonio neto</div>
+  <div class="formula">Cobertura de intereses = resultado operativo ÷ intereses</div>
+  <p>El endeudamiento dice qué parte de lo que tenés es prestado; cuanto más alto, más frágil ante una mala racha. La cobertura de intereses dice cuántas veces el resultado paga los intereses.</p>
+  <div class="crit">Endeudamiento &gt; 2 alerta, 1–2 atención · Cobertura &lt; 1,5 alerta.</div></section>
+
+  <section id="t-dias"><h2>Días de cobro, de stock y ciclo de caja</h2>
+  <div class="formula">Días de cobro = por cobrar ÷ (ingresos del mes / 30)</div>
+  <p>Cuántos días tardás en cobrar. Si crece, hay socios o clientes que se están financiando con tu plata: la morosidad es una causa silenciosa de crisis de caja. Junto con los días de stock y de pago a proveedores arma el <b>ciclo de caja</b>: los días que la plata está inmovilizada.</p></section>
+
+  <section id="t-reserva"><h2>Cobertura del fondo de reserva</h2>
+  <div class="formula">Cobertura = fondo real ÷ (reserva inicial + horas voladas × reserva por hora)</div>
+  <p>Cada hora volada desgasta el motor y acerca el overhaul. Si no se aparta esa plata, el resultado "empata" pero en realidad el club se está comiendo el capital de los aviones y el día del overhaul no hay con qué pagarlo.</p>
+  <div class="crit">&lt; 60 % alerta · 60–90 % atención · ≥ 90 % bien.</div></section>
+
+  <section id="t-altman"><h2>Altman Z'' (riesgo de quiebra)</h2>
+  <div class="formula">Z'' = 6,56·X1 + 3,26·X2 + 6,72·X3 + 1,05·X4</div>
+  <p>X1 = capital de trabajo ÷ activo total; X2 = resultados acumulados ÷ activo total; X3 = resultado operativo anual ÷ activo total; X4 = patrimonio ÷ pasivo total. Es la versión para empresas que no cotizan en bolsa y no son industriales.</p>
+  <div class="crit">Z'' &lt; 1,1 zona de peligro · 1,1–2,6 zona gris · &gt; 2,6 zona segura.</div>
+  <p>Resume en un número liquidez, rentabilidad histórica, rentabilidad actual y endeudamiento. Es orientativo: sirve para ver la tendencia, no para decidir solo con él.</p></section>
+
+  <section id="t-uso"><h2>Cómo usar la herramienta</h2>
+  <h3>Para evaluar una inversión</h3>
+  <ol><li>En <b>Inversiones</b> cargá cada alternativa: inversión, beneficio y costo por período, horizonte, tasa, residual y tu caja disponible.</li>
+  <li>Si hay préstamo, abrí <b>Financiación</b>. Para ver la caja mes a mes, cambiá la unidad a meses.</li>
+  <li>Cargá en la columna <b>Extra</b> de la tabla de flujos lo que no es parejo: overhauls, una segunda compra, beneficios que tardan en llegar.</li>
+  <li>Mirá el veredicto: conviene si el VAN es positivo <i>y</i> la caja no se hace negativa <i>y</i> el DSCR no baja de 1.</li>
+  <li>Revisá los puntos de quiebre y el escenario pesimista.</li>
+  <li>En <b>Comparar</b> mirá la recomendación y el análisis incremental.</li></ol>
+  <h3>Para vigilar la salud financiera</h3>
+  <ol><li>En <b>Monitor</b> cargá un mes por fila. Con cinco datos (ingresos, egresos fijos, egresos variables, caja y mes) ya funciona; los demás encienden más indicadores.</li>
+  <li>Cargá los gastos grandes que sabés que vienen en <b>Movimientos planificados</b>.</li>
+  <li>Mirá la proyección de caja: avisa con meses de anticipación si la caja va a bajar del colchón.</li>
+  <li>Prestá atención a las tendencias: un indicador que empeora tres meses seguidos es la señal temprana, aunque esté en verde.</li></ol>
+  <p class="hint">Todo se guarda solo. Con "Exportar Excel" sacás todo a planilla; con "Respaldo .json" guardás una copia que después podés importar.</p></section>
+  </div></div>`;
+}
+
+/* ================================================================
+   EXPORTAR / IMPORTAR
+   ================================================================ */
+async function descargar(nombre,data,mime){
+  if(DL){try{await DL.save({filename:nombre,data});flash("Archivo listo: "+esc(nombre));return}catch(e){if(e&&e.code==="declined")return;if(e&&e.code&&e.code!=="unavailable"&&e.code!=="not_granted"){flash("No se pudo descargar ("+esc(e.code)+").","err");return}}}
+  try{const blob=data instanceof Blob?data:new Blob([data],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=nombre;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},1000)}
+  catch(e){flash("Este visor no permite descargar archivos.","err")}
+}
+function hoy(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function exportarXlsx(){
+  if(!window.XLSX){flash("No cargó la librería de Excel. Probá de nuevo en un momento.","err");return}
+  const wb=XLSX.utils.book_new(),I=S.inv;
+  const evs=I.alts.map(a=>evaluar(a,I.unidad));
+  const res=[["Alternativa","Inversión","Beneficio/período","Costo/período","Horizonte","Tasa %","Residual","VAN","TIR %","TIRM %","VAE","Recupero simple","Recupero descontado","B/C","IR","Financiado %","DSCR mínimo","Caja mínima"]];
+  I.alts.forEach((a,k)=>{const e=evs[k];res.push([a.name,+a.inv,+a.ben,+a.costo,+a.n,+a.tasa,+a.resid,r2(e.van),pc(e.tir),pc(e.tirm),r2(e.vae),e.pbS?r2(e.pbS.t):"no",e.pbD?r2(e.pbD.t):"no",e.bc==null?"":r4(e.bc),e.ir==null?"":r4(e.ir),a.fin.on?+a.fin.pct:0,e.finOn?r4(e.minDscr):"",r2(e.minCaja)])});
+  res.push([]);res.push(["Unidad de tiempo",I.unidad==="meses"?"meses":"años"],["Moneda",I.moneda]);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(res),"Inversiones - resumen");
+  const used={};
+  I.alts.forEach((a,k)=>{
+    const e=evs[k];const rows=[[(I.unidad==="meses"?"Mes":"Año"),"Inversión","Beneficio","Costo","Extra","Residual","Neto","Valor actual","Acumulado","Préstamo","Cuota","Interés","DSCR","Caja"]];
+    e.rows.forEach(r=>rows.push([r.t,-r2(r.inv),r2(r.ben),-r2(r.costo),r2(r.extra),r2(r.resid),r2(r.neto),r2(r.vac),r2(r.acc),r2(r.prest),-r2(r.cuota),-r2(r.int),r.dscr==null?"":r4(r.dscr),r2(r.caja)]));
+    let nm=("Flujos "+(k+1)+" "+a.name).replace(/[\[\]:*?\/\\]/g," ").slice(0,31);while(used[nm])nm=nm.slice(0,29)+"_"+k;used[nm]=1;
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),nm);
+  });
+  const M=S.mon,ms=sortMeses(M.meses);
+  const md=[MCOLS.map(c=>c[1])];ms.forEach(m=>md.push(MCOLS.map(c=>c[0]==="mes"?m.mes:(nz(m[c[0]])==null?"":+m[c[0]]))));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(md),"Monitor - datos");
+  const mi=[["Mes"].concat(IND.map(d=>d.nm+(d.u?" ("+d.u+")":"")),["Resultado","Flujo después de cuotas","Punto de equilibrio mensual"])];
+  ms.forEach((m,j)=>{const o=indicadores(ms,j,M.base,M.P);mi.push([m.mes].concat(IND.map(d=>o[d.k]==null?"":o[d.k]===Infinity?"sin deuda":r4(o[d.k]))).concat([r2(o.res),r2(o.flujo),o.pe==null?"":r2(o.pe)]))});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(mi),"Monitor - índices");
+  const pj=[["Mes","Ingresos","Egresos fijos","Egresos variables","Cuotas","Planificado","Concepto","Caja"]];
+  proyectar(ms,M.P).forEach(p=>pj.push([p.mes,r2(p.ing),r2(p.egF),r2(p.egV),r2(p.cuotas),r2(p.extra),p.items,r2(p.caja)]));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(pj),"Monitor - proyección");
+  const out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
+  descargar("evaluador-economico-"+hoy()+".xlsx",new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}
+const r2=v=>v==null||!isFinite(v)?"":Math.round(v*100)/100,r4=v=>v==null||!isFinite(v)?"":Math.round(v*10000)/10000,pc=v=>v==null?"":Math.round(v*10000)/100;
+function importar(file){
+  const rd=new FileReader();
+  if(/\.json$/i.test(file.name)){
+    rd.onload=()=>{try{const s=JSON.parse(rd.result);if(!s||!s.inv||!s.mon)throw 0;S=s;guardar();render();flash("Respaldo importado.")}catch(e){flash("Ese archivo no es un respaldo de esta herramienta.","err")}};
+    rd.readAsText(file);
+  }else{
+    if(!window.XLSX){flash("No cargó la librería de Excel.","err");return}
+    rd.onload=()=>{try{
+      const wb=XLSX.read(new Uint8Array(rd.result),{type:"array"});
+      const sh=wb.Sheets["Monitor - datos"]||wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(sh,{header:1,raw:true});
+      const head=(rows[0]||[]).map(x=>String(x||"").trim().toLowerCase());
+      const map=MCOLS.map(c=>head.indexOf(c[1].toLowerCase()));
+      if(map[0]<0)throw new Error("falta la columna Mes");
+      const meses=[];
+      rows.slice(1).forEach(r=>{if(r[map[0]]==null||r[map[0]]==="")return;let mes=r[map[0]];
+        if(typeof mes==="number"){const d=XLSX.SSF.parse_date_code(mes);mes=d.y+"-"+String(d.m).padStart(2,"0")}mes=String(mes).slice(0,7);
+        const o={mes};MCOLS.forEach((c,j)=>{if(j>0)o[c[0]]=map[j]>=0&&r[map[j]]!==""&&r[map[j]]!=null?+r[map[j]]:null});meses.push(o)});
+      if(!meses.length)throw new Error("no hay filas");
+      S.mon.meses=meses;S.mon.ejemplo=false;guardar();location.hash="#monitor";render();flash(meses.length+" meses importados desde Excel.");
+    }catch(e){flash("No pude leer el Excel: usá la hoja «Monitor - datos» con los mismos encabezados que exporta esta herramienta.","err")}};
+    rd.readAsArrayBuffer(file);
+  }
+}
+
+/* ================================================================
+   RENDER Y EVENTOS
+   ================================================================ */
+function vista(){const h=(location.hash||"").replace("#","");return ["inversiones","monitor","indices"].includes(h)?h:"inversiones"}
+function render(){
+  killCharts();
+  const v=vista();
+  $("navInv").setAttribute("aria-current",v==="inversiones"?"page":"false");
+  $("navMon").setAttribute("aria-current",v==="monitor"?"page":"false");
+  $("navIdx").setAttribute("aria-current",v==="indices"?"page":"false");
+  $("main").innerHTML=v==="inversiones"?renderInv():v==="monitor"?renderMon():renderIdx();
+  if(v==="inversiones")chartsInv();else if(v==="monitor")chartsMon();
+}
+function rerenderKeepFocus(){
+  setTimeout(()=>{
+    const id=document.activeElement&&document.activeElement.id;
+    const sx=window.scrollX,sy=window.scrollY;
+    const box=document.activeElement&&document.activeElement.closest?document.activeElement.closest(".scroll"):null;
+    const bst=box?[box.scrollLeft,box.scrollTop]:null;
+    render();
+    window.scrollTo(sx,sy);
+    if(id){const el=document.getElementById(id);if(el){el.focus({preventScroll:true});if(bst){const b2=el.closest(".scroll");if(b2){b2.scrollLeft=bst[0];b2.scrollTop=bst[1]}}if(el.select&&el.type!=="checkbox"&&el.tagName==="INPUT")try{el.select()}catch(e){}}}
+  },0);
+}
+document.addEventListener("change",ev=>{
+  const el=ev.target;if(!el.dataset||!el.dataset.p)return;
+  const t=el.dataset.t;let v;
+  if(t==="num")v=el.value===""?0:+el.value;
+  else if(t==="int")v=parseInt(el.value,10)||0;
+  else if(t==="numOrEmpty")v=el.value===""?null:+el.value;
+  else if(t==="bool")v=el.checked;
+  else v=el.value;
+  const p=el.dataset.p;
+  if(/\.n$|fin\.plazo$|fin\.gracia$/.test(p))v=Math.max(p.endsWith(".n")||p.endsWith("plazo")?1:0,Math.min(600,Math.round(v||0)));
+  if(/\.extra\.\d+$/.test(p)&&v==null){const ks=p.split(".");const o=getPath(S,ks.slice(0,-1).join("."));if(o)delete o[ks[ks.length-1]]}
+  else setPath(S,p,v);
+  if(p.startsWith("inv.alts"))S.inv.ejemplo=false;
+  if(p.startsWith("mon.meses"))S.mon.ejemplo=false;
+  guardar();rerenderKeepFocus();
+});
+function confirmar(hostId,txt,fn){
+  const host=$(hostId);if(!host){fn();return}
+  host.innerHTML=`<div class="conf"><span style="flex:1">${txt}</span><button type="button" class="small" id="cfSi">Sí, continuar</button><button type="button" class="small quiet" id="cfNo">Cancelar</button></div>`;
+  $("cfSi").onclick=()=>{host.innerHTML="";fn()};$("cfNo").onclick=()=>{host.innerHTML=""};
+}
+document.addEventListener("click",ev=>{
+  const g=ev.target.closest("[data-goto]");
+  if(g){ev.preventDefault();const t=document.getElementById("t-"+g.dataset.goto);if(t)t.scrollIntoView({behavior:"smooth",block:"start"});return}
+  const b=ev.target.closest("[data-act]");if(!b)return;
+  const act=b.dataset.act,k=+b.dataset.k,I=S.inv,M=S.mon;
+  const done=()=>{guardar();render()};
+  switch(act){
+    case "alt":invVista="alt";I.act=k;render();break;
+    case "cmp":invVista="cmp";render();break;
+    case "addAlt":{const a=altBase("Alternativa "+(I.alts.length+1));a.n=I.alts[I.act]?I.alts[I.act].n:10;a.tasa=I.alts[I.act]?I.alts[I.act].tasa:12;I.alts.push(a);I.act=I.alts.length-1;invVista="alt";done();break}
+    case "dupAlt":{const a=JSON.parse(JSON.stringify(I.alts[I.act]));a.id=uid();a.name+=" (copia)";I.alts.push(a);I.act=I.alts.length-1;invVista="alt";done();break}
+    case "delAlt":confirmar("confDel","¿Quitar «"+esc(I.alts[k].name)+"»?",()=>{I.alts.splice(k,1);I.act=Math.max(0,Math.min(I.act,I.alts.length-1));I.cmpA=Math.min(I.cmpA,I.alts.length-1);I.cmpB=Math.min(I.cmpB,I.alts.length-1);done()});break;
+    case "ejMaq":confirmar("confInv","Se reemplazan las alternativas por el ejemplo de una o dos máquinas.",()=>{S.inv=Object.assign(ejemploMaquinas(),{ejemplo:true});invVista="alt";done()});break;
+    case "ejAvi":confirmar("confInv","Se reemplazan las alternativas por el ejemplo del avión del aeroclub.",()=>{S.inv=Object.assign(ejemploAvion(),{ejemplo:true});invVista="alt";done()});break;
+    case "base":M.base=+b.dataset.v;done();break;
+    case "addMes":{const ms=sortMeses(M.meses);const last=ms[ms.length-1];const d=new Date();
+      const nm=last?Object.assign({},last,{mes:addMonth(last.mes,1)}):{mes:d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")};
+      M.meses.push(nm);M.ejemplo=false;done();break}
+    case "delMes":M.meses.splice(k,1);done();break;
+    case "ejMon":confirmar("confMon","Se reemplazan los datos mensuales por el ejemplo del aeroclub.",()=>{S.mon=ejemploMonitor();done()});break;
+    case "vaciarMon":confirmar("confMon","Se borran todos los meses cargados. Si querés, exportá antes un respaldo.",()=>{M.meses=[];M.ejemplo=false;done()});break;
+    case "addItem":M.P.items=M.P.items||[];M.P.items.push({id:uid(),mes:addMonth((sortMeses(M.meses).slice(-1)[0]||{mes:"2026-01"}).mes,3),monto:-1000,concepto:"Nuevo movimiento"});done();break;
+    case "delItem":M.P.items.splice(k,1);done();break;
+  }
+});
+$("bXlsx").onclick=exportarXlsx;
+$("bJson").onclick=()=>descargar("evaluador-economico-"+hoy()+".json",JSON.stringify(S,null,1),"application/json");
+$("bImp").onclick=()=>$("fileImp").click();
+$("fileImp").onchange=e=>{const f=e.target.files[0];if(f)importar(f);e.target.value=""};
+window.addEventListener("hashchange",()=>{render();window.scrollTo(0,0)});
+if(window.matchMedia)window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>render());
+new MutationObserver(()=>render()).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+
+S=cargarLocal()||estadoInicial();
+render();
+conectar();
+</script>
+
+</body>
+</html>

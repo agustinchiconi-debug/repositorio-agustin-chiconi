@@ -623,7 +623,7 @@ Tracción vertical aplicada = ${f2(NuV/U,2)} ${un}   ·   suma de tracciones seg
   if(Nu>0 && Vres>0){
     if(zV<=0.2) inter={txt:'V_ua ≤ 0,2 φV_n: se verifica solo tracción (17.8.2)',ok:true,val:zN};
     else if(zN<=0.2) inter={txt:'N_ua ≤ 0,2 φN_n: se verifica solo corte (17.8.1)',ok:true,val:zV};
-    else inter={txt:`N_ua/φN_n + V_ua/φV_n = ${f2(zN,3)} + ${f2(zV,3)} = ${f2(zN+zV,3)} ${zN+zV<=1.2?'≤':'>'} 1,2 (17.8.3)`,ok:zN+zV<=1.2,val:(zN+zV)/1.2};
+    else inter={txt:`N_ua/φN_n + V_ua/φV_n = ${f2(zN,3)} + ${f2(zV,3)} = ${f2(zN+zV,3)} ${zN+zV<=1.2?'≤':'>'} 1,2 (17.8.3) · relación = ${f2(zN+zV,3)} / 1,2 = ${f2((zN+zV)/1.2,3)}`,ok:zN+zV<=1.2,val:(zN+zV)/1.2};
   }
   // ---------- 17.9 y 17.3
   const torq=s('torq')==='1';

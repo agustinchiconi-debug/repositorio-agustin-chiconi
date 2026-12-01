@@ -609,21 +609,21 @@ function rayHit(pts,dx,dy){
 // ---------- dibujo sección ----------
 // eje neutro en el punto de capacidad: barre th, busca la dirección cuyo momento de diseño coincide con la del caso
 function capNA(m,Pu,dx,dy,nth=360){
-  const tgt=Math.atan2(dy,dx); let prev=null;
-  for(let j=0;j<=nth;j++){
-    const th=2*Math.PI*j/nth, c=solveC(m,th,Pu,true); if(c==null) return null;
-    const d=design(m,section(m,th,c)); let ang=Math.atan2(d.My,d.Mx)-tgt;
-    while(ang>Math.PI) ang-=2*Math.PI; while(ang<-Math.PI) ang+=2*Math.PI;
-    const cur={th,c,ang};
-    if(prev && (prev.ang<=0)!==(cur.ang<=0) && Math.abs(cur.ang-prev.ang)<Math.PI){
-      const t=(cur.ang-prev.ang)>1e-12?-prev.ang/(cur.ang-prev.ang):0;
-      const th2=prev.th+t*(cur.th-prev.th), c2=solveC(m,th2,Pu,true); if(c2==null) return null;
-      const r=section(m,th2,c2), ux=Math.cos(th2), uy=Math.sin(th2), pr=CORN(m).map(p=>p[0]*ux+p[1]*uy);
-      return {th:th2,c:c2,et:r.et,smax:Math.max(...pr),D:Math.max(...pr)-Math.min(...pr),ux,uy};
-    }
-    prev=cur;
-  }
-  return null;
+  // dirección "natural": comprime la cara hacia donde empuja el momento (Mx>0 → arriba, My>0 → derecha)
+  const tgt=Math.atan2(dy,dx), th0=Math.atan2(dx,dy);
+  const angAt=th=>{ const c=solveC(m,th,Pu,true); if(c==null) return null; const d=design(m,section(m,th,c));
+    if(Math.hypot(d.Mx,d.My)<1e-12) return null; let a=Math.atan2(d.My,d.Mx)-tgt; while(a>Math.PI) a-=2*Math.PI; while(a<-Math.PI) a+=2*Math.PI; return a; };
+  const out=th=>{ const c=solveC(m,th,Pu,true); if(c==null) return null; const r=section(m,th,c), ux=Math.cos(th), uy=Math.sin(th), pr=CORN(m).map(p=>p[0]*ux+p[1]*uy);
+    return {th,c,et:r.et,smax:Math.max(...pr),D:Math.max(...pr)-Math.min(...pr),ux,uy}; };
+  const a0=angAt(th0); if(a0!=null && Math.abs(a0)<1e-6) return out(th0);   // caso recto o simétrico: eje neutro perpendicular al momento
+  // si no, buscar todos los cambios de signo y quedarse con el más cercano a th0, refinando por bisección
+  let best=null, prev=null;
+  for(let j=0;j<=nth;j++){ const th=th0-Math.PI+2*Math.PI*j/nth, a=angAt(th); if(a==null){prev=null;continue;}
+    if(prev && (prev.a<=0)!==(a<=0) && Math.abs(a-prev.a)<Math.PI){
+      let lo=prev.th, hi=th, alo=prev.a; for(let k=0;k<50;k++){ const mid=(lo+hi)/2, am=angAt(mid); if(am==null) break; if((am<=0)===(alo<=0)){lo=mid;alo=am;} else hi=mid; }
+      const t=(lo+hi)/2; if(!best||Math.abs(t-th0)<Math.abs(best-th0)) best=t; }
+    prev={th,a}; }
+  return best==null?null:out(best);
 }
 function lineInPoly(Q,ux,uy,k){ // tramo de la recta u·p = k dentro del polígono
   const pts=[]; for(let i=0;i<Q.length;i++){ const p=Q[i],q=Q[(i+1)%Q.length], sp=p[0]*ux+p[1]*uy-k, sq=q[0]*ux+q[1]*uy-k;
@@ -632,14 +632,33 @@ function lineInPoly(Q,ux,uy,k){ // tramo de la recta u·p = k dentro del polígo
 }
 function drawNA(m){
   const svg=$('secSvg'), T=window._secT; if(!svg||!T) return; svg.querySelectorAll('.na').forEach(e=>e.remove());
-  if(tab!=='fc') return; let s='', k=0;
+  if(tab!=='fc') return; let s='', leg='', k=0;
   res.forEach(r=>{ const n=r.na; if(!n) return; const seg=lineInPoly(m.poly,n.ux,n.uy,n.smax-n.c); if(!seg) return;
     const [p,q]=seg, x1=T.X(p[0]),y1=T.Y(p[1]),x2=T.X(q[0]),y2=T.Y(q[1]);
     s+=`<line class="na" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${r.L.color}" stroke-width="2" stroke-dasharray="7 4"/>`;
+    // cota c por fuera de la sección: desde el eje neutro hasta la paralela por la fibra más comprimida
+    { const sc=T.X(1)-T.X(0), vx=-n.uy, vy=n.ux, pv=P=>P[0]*vx+P[1]*vy, pu=P=>P[0]*n.ux+P[1]*n.uy;
+      const vmax=Math.max(...m.poly.map(pv)), vpos=vmax+(84+34*k)/sc;
+      const pc=m.poly.reduce((a,P)=>pu(P)>pu(a)?P:a, m.poly[0]); const pe=pv(p)>pv(q)?p:q;
+      const at=(s,v)=>[s*n.ux+v*vx, s*n.uy+v*vy], A=at(n.smax-n.c,vpos), B=at(n.smax,vpos), Ae=at(pu(pe),pv(pe)+4/sc), Be=at(n.smax,pv(pc)+4/sc), A2=at(n.smax-n.c,vpos+6/sc), B2=at(n.smax,vpos+6/sc);
+      const ax=T.X(A[0]),ay=T.Y(A[1]),bx=T.X(B[0]),by=T.Y(B[1]), L=Math.hypot(bx-ax,by-ay)||1, ex=(bx-ax)/L, ey=(by-ay)/L, nx=-ey, ny=ex;
+      const col=r.L.color, ln=(P1,P2,w,da)=>`<line class="na" x1="${T.X(P1[0])}" y1="${T.Y(P1[1])}" x2="${T.X(P2[0])}" y2="${T.Y(P2[1])}" stroke="${col}" stroke-width="${w}"${da?` stroke-dasharray="${da}"`:''}/>`;
+      s+=ln(Ae,A2,.7,'2 2')+ln(Be,B2,.7,'2 2')+ln(A,B,1.1);
+      const tk=(x,y)=>`<line class="na" x1="${x-4*(ex+nx)}" y1="${y-4*(ey+ny)}" x2="${x+4*(ex+nx)}" y2="${y+4*(ey+ny)}" stroke="${col}" stroke-width="1.3"/>`;
+      s+=tk(ax,ay)+tk(bx,by);
+      // texto del lado de afuera
+      const out=[T.X(at(0,vpos+1)[0])-T.X(at(0,vpos)[0]), T.Y(at(0,vpos+1)[1])-T.Y(at(0,vpos)[1])], on=Math.hypot(...out)||1;
+      let ang=Math.atan2(ey,ex)*180/Math.PI; if(ang>90) ang-=180; if(ang<-90) ang+=180;
+      const mx=(ax+bx)/2+9*out[0]/on, my=(ay+by)/2+9*out[1]/on;
+      s+=`<text class="na" x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${ang} ${mx} ${my})" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="600" fill="${col}">c = ${fmt(n.c,1)}</text>`; }
     const ly=14+k*14; k++;
-    s+=`<line class="na" x1="6" y1="${ly-4}" x2="24" y2="${ly-4}" stroke="${r.L.color}" stroke-width="2" stroke-dasharray="5 3"/><text class="na" x="28" y="${ly}" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="600" fill="${r.L.color}">EN ${r.L.name}: c = ${fmt(n.c,1)} cm</text>`;
+    leg+=`<line x1="0" y1="${ly-4}" x2="18" y2="${ly-4}" stroke="${r.L.color}" stroke-width="2" stroke-dasharray="5 3"/><text x="22" y="${ly}" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="600" fill="${r.L.color}">EN ${r.L.name}: c = ${fmt(n.c,1)} cm</text>`;
   });
   svg.insertAdjacentHTML('beforeend',s);
+  // ampliar el viewBox para que entren las cotas
+  try{ const W0=420,H0=380, bb=svg.getBBox(), x0=Math.min(0,bb.x-6), y0=Math.min(0,bb.y-6), x1=Math.max(W0,bb.x+bb.width+6), yb=bb.y+bb.height+8;
+    if(leg) svg.insertAdjacentHTML('beforeend',`<g class="na" transform="translate(${x0+8} ${yb})">${leg}</g>`);
+    const y1=Math.max(H0,yb+(leg?k*14+6:0)); svg.setAttribute('viewBox',`${x0} ${y0} ${x1-x0} ${y1-y0}`); }catch(e){}
 }
 function drawSection(m){
   const svg=$('secSvg'), W=420, H=380, padL=62, padR=124, padT=40, padB=40;

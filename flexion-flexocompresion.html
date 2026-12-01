@@ -595,20 +595,21 @@ function contour(m,Pu,useDes,nth=180){
   }
   return pts;
 }
-function rayHit(pts,dx,dy){
-  let best=null;
+function rayHits(pts,dx,dy){ // todos los cortes del rayo desde el origen con el contorno, ordenados por distancia
+  const H=[];
   for(let i=0;i<pts.length;i++){
     const p=pts[i], q=pts[(i+1)%pts.length], ex=q[0]-p[0], ey=q[1]-p[1];
     const den=dx*ey-dy*ex; if(Math.abs(den)<1e-14) continue;
     const t=(p[0]*ey-p[1]*ex)/den, s=(p[0]*dy-p[1]*dx)/den;
-    if(t>0&&s>=-1e-9&&s<=1+1e-9) best=Math.max(best??0,t);
+    if(t>0&&s>=-1e-9&&s<=1+1e-9) H.push({t,i,s});
   }
-  return best;
+  return H.sort((a,b)=>a.t-b.t);
 }
+function rayHit(pts,dx,dy){ const H=rayHits(pts,dx,dy); return H.length?H[H.length-1].t:null; }
 
 // ---------- dibujo sección ----------
 // eje neutro en el punto de capacidad: barre th, busca la dirección cuyo momento de diseño coincide con la del caso
-function capNA(m,Pu,dx,dy,nth=360){
+function capNA(m,Pu,dx,dy,hit,nth=360){
   // dirección "natural": comprime la cara hacia donde empuja el momento (Mx>0 → arriba, My>0 → derecha)
   const tgt=Math.atan2(dy,dx), th0=Math.atan2(dx,dy);
   const angAt=th=>{ const c=solveC(m,th,Pu,true); if(c==null) return null; const d=design(m,section(m,th,c));
@@ -616,6 +617,11 @@ function capNA(m,Pu,dx,dy,nth=360){
   const out=th=>{ const c=solveC(m,th,Pu,true); if(c==null) return null; const r=section(m,th,c), ux=Math.cos(th), uy=Math.sin(th), pr=CORN(m).map(p=>p[0]*ux+p[1]*uy);
     return {th,c,et:r.et,smax:Math.max(...pr),D:Math.max(...pr)-Math.min(...pr),ux,uy}; };
   const a0=angAt(th0); if(a0!=null && Math.abs(a0)<1e-6) return out(th0);   // caso recto o simétrico: eje neutro perpendicular al momento
+  // con el segmento del contorno que corta el rayo (contour usa 180 direcciones) se acota θ: mismo punto que la capacidad informada
+  if(hit && hit.n){ let lo=2*Math.PI*hit.i/hit.n, hi=2*Math.PI*(hit.i+1)/hit.n, alo=angAt(lo), ahi=angAt(hi);
+    if(alo!=null && ahi!=null && (alo<=0)!==(ahi<=0) && Math.abs(alo-ahi)<Math.PI){
+      for(let k=0;k<50;k++){ const mid=(lo+hi)/2, am=angAt(mid); if(am==null) break; if((am<=0)===(alo<=0)){lo=mid;alo=am;} else hi=mid; }
+      return out((lo+hi)/2); } }
   // si no, buscar todos los cambios de signo y quedarse con el más cercano a th0, refinando por bisección
   let best=null, prev=null;
   for(let j=0;j<=nth;j++){ const th=th0-Math.PI+2*Math.PI*j/nth, a=angAt(th); if(a==null){prev=null;continue;}
@@ -625,19 +631,27 @@ function capNA(m,Pu,dx,dy,nth=360){
     prev={th,a}; }
   return best==null?null:out(best);
 }
-function lineInPoly(Q,ux,uy,k){ // tramo de la recta u·p = k dentro del polígono
+function lineInPoly(Q,ux,uy,k){ // tramos de la recta u·p = k dentro del polígono (regla par-impar: sirve para secciones no convexas)
   const pts=[]; for(let i=0;i<Q.length;i++){ const p=Q[i],q=Q[(i+1)%Q.length], sp=p[0]*ux+p[1]*uy-k, sq=q[0]*ux+q[1]*uy-k;
     if((sp>=0)!==(sq>=0)){ const t=sp/(sp-sq); pts.push([p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])]); } }
-  if(pts.length<2) return null; const tv=p=>-p[0]*uy+p[1]*ux; pts.sort((a,b)=>tv(a)-tv(b)); return [pts[0],pts[pts.length-1]];
+  const tv=p=>-p[0]*uy+p[1]*ux; pts.sort((a,b)=>tv(a)-tv(b));
+  const S=[]; for(let i=0;i+1<pts.length;i+=2) if(Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1])>1e-9) S.push([pts[i],pts[i+1]]);
+  return S.length?S:null;
 }
 function drawNA(m){
   const svg=$('secSvg'), T=window._secT; if(!svg||!T) return; svg.querySelectorAll('.na').forEach(e=>e.remove());
-  if(tab!=='fc') return; let s='', leg='', k=0;
-  res.forEach(r=>{ const n=r.na; if(!n) return; const seg=lineInPoly(m.poly,n.ux,n.uy,n.smax-n.c); if(!seg) return;
-    const [p,q]=seg, x1=T.X(p[0]),y1=T.Y(p[1]),x2=T.X(q[0]),y2=T.Y(q[1]);
-    s+=`<line class="na" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${r.L.color}" stroke-width="2" stroke-dasharray="7 4"/>`;
+  if(tab!=='fc') return; let s='', leg='', k=0, kc=0;
+  // con más de 3 casos se acota solo el más exigido (el resto queda en la tabla y en la leyenda)
+  const withNA=res.filter(r=>r.na), worst=withNA.reduce((a,r)=>(!a||r.ratio>a.ratio)?r:a,null);
+  res.forEach(r=>{ const n=r.na; if(!n) return;
+    let S=lineInPoly(m.poly,n.ux,n.uy,n.smax-n.c), fuera=false;
+    if(!S){ fuera=true; const xs=m.poly.map(p=>p[0]), ys=m.poly.map(p=>p[1]), g=0.15*n.D;   // c fuera de la sección: recta recortada a la caja + margen
+      const B=[[Math.min(...xs)-g,Math.min(...ys)-g],[Math.max(...xs)+g,Math.min(...ys)-g],[Math.max(...xs)+g,Math.max(...ys)+g],[Math.min(...xs)-g,Math.max(...ys)+g]];
+      S=lineInPoly(B,n.ux,n.uy,n.smax-n.c); }
+    const dist=g=>Math.hypot(g[1][0]-g[0][0],g[1][1]-g[0][1]);
+    (S||[]).forEach(([p,q])=>{ s+=`<line class="na" x1="${T.X(p[0])}" y1="${T.Y(p[1])}" x2="${T.X(q[0])}" y2="${T.Y(q[1])}" stroke="${r.L.color}" stroke-width="2" stroke-dasharray="7 4"/>`; });
     // cota c por fuera de la sección: desde el eje neutro hasta la paralela por la fibra más comprimida
-    { const sc=T.X(1)-T.X(0), vx=-n.uy, vy=n.ux, pv=P=>P[0]*vx+P[1]*vy, pu=P=>P[0]*n.ux+P[1]*n.uy;
+    if(S && (withNA.length<=3 || r===worst)){ const [p,q]=S.reduce((a,b)=>dist(b)>dist(a)?b:a), k=kc++; const sc=T.X(1)-T.X(0), vx=-n.uy, vy=n.ux, pv=P=>P[0]*vx+P[1]*vy, pu=P=>P[0]*n.ux+P[1]*n.uy;
       const vmax=Math.max(...m.poly.map(pv)), vpos=vmax+(84+34*k)/sc;
       const pc=m.poly.reduce((a,P)=>pu(P)>pu(a)?P:a, m.poly[0]); const pe=pv(p)>pv(q)?p:q;
       const at=(s,v)=>[s*n.ux+v*vx, s*n.uy+v*vy], A=at(n.smax-n.c,vpos), B=at(n.smax,vpos), Ae=at(pu(pe),pv(pe)+4/sc), Be=at(n.smax,pv(pc)+4/sc), A2=at(n.smax-n.c,vpos+6/sc), B2=at(n.smax,vpos+6/sc);
@@ -652,7 +666,7 @@ function drawNA(m){
       const mx=(ax+bx)/2+9*out[0]/on, my=(ay+by)/2+9*out[1]/on;
       s+=`<text class="na" x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${ang} ${mx} ${my})" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="600" fill="${col}">c = ${fmt(n.c,1)}</text>`; }
     const ly=14+k*14; k++;
-    leg+=`<line x1="0" y1="${ly-4}" x2="18" y2="${ly-4}" stroke="${r.L.color}" stroke-width="2" stroke-dasharray="5 3"/><text x="22" y="${ly}" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="600" fill="${r.L.color}">EN ${r.L.name}: c = ${fmt(n.c,1)} cm</text>`;
+    leg+=`<line x1="0" y1="${ly-4}" x2="18" y2="${ly-4}" stroke="${r.L.color}" stroke-width="2" stroke-dasharray="5 3"/><text x="22" y="${ly}" font-family="IBM Plex Mono,monospace" font-size="10" font-weight="600" fill="${r.L.color}">EN ${r.L.name}: c = ${fmt(n.c,1)} cm${fuera?' (fuera de la sección)':''}</text>`;
   });
   svg.insertAdjacentHTML('beforeend',s);
   // ampliar el viewBox para que entren las cotas
@@ -826,23 +840,26 @@ function render(){
   // verificación
   res=loads.map(L=>{
     const Mu=Math.hypot(L.Mx,L.My);
-    let cap=null, ratio, txt;
+    let cap=null, hit=null, ratio, txt;
     if(L.P>m.cap){ ratio=L.P/m.cap; txt='Pu supera φPn,max'; }
     else if(L.P<m.phiT*m.Pt){ ratio=L.P/(m.phiT*m.Pt); txt='Pu supera la tracción de diseño'; }
     else if(Mu<1e-9){ const pts=contour(m,L.P,true);
       if(pts && inPoly(pts,0,0)){ ratio=L.P>=0?L.P/m.cap:L.P/(m.phiT*m.Pt); txt='Solo axial'; }
       else { ratio=Infinity; txt='Solo axial, pero con esta armadura asimétrica M = 0 queda fuera de la superficie a este Pu'; } }
     else{
-      const pts=contour(m,L.P,true);
-      cap=pts?rayHit(pts,L.Mx/Mu,L.My/Mu):null;
-      ratio=cap?Mu/cap:Infinity; txt='';
+      const pts=contour(m,L.P,true), H=pts?rayHits(pts,L.Mx/Mu,L.My/Mu):[];
+      hit=H.length?{...H[H.length-1],n:pts.length}:null; cap=hit?hit.t:null;
+      // con armadura asimétrica y mucha tracción, M = 0 queda fuera del contorno: el rayo lo corta dos veces
+      // y los momentos menores que el primer corte también están fuera de la superficie
+      if(cap!=null && !inPoly(pts,0,0) && H.length>=2 && Mu<H[0].t){ ratio=Infinity; txt=`Con este Pu el momento debe estar entre ${fmt(H[0].t,2)} y ${fmt(cap,2)} tm en esa dirección (armadura asimétrica)`; }
+      else { ratio=cap?Mu/cap:Infinity; txt=''; }
     }
-    const na=(cap!=null&&Mu>1e-9)?capNA(m,L.P,L.Mx/Mu,L.My/Mu):null;
+    const na=(cap!=null&&Mu>1e-9)?capNA(m,L.P,L.Mx/Mu,L.My/Mu,hit):null;
     return {L,Mu,cap,ratio,txt,na};
   });
   $('res').tBodies[0].innerHTML=res.map(r=>{
     const k=r.ratio<=1?'ok':'bad', dir=Math.atan2(r.L.My,r.L.Mx)*180/Math.PI;
-    return `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${r.L.color};margin-right:6px;vertical-align:middle"></span>${r.L.name}</td><td class="num">${fmt(r.L.P,1)} t</td><td class="num">${fmt(r.Mu,2)} tm</td><td class="num">${r.Mu>0?fmt(dir,0)+'°':'—'}</td><td class="num">${r.cap!=null?fmt(r.cap,2)+' tm':'—'}</td><td class="num">${r.na?fmt(r.na.c,1)+' cm<br><span class="hint">'+fmt(100*r.na.c/r.na.D,0)+' % de la altura · εt = '+fmt(r.na.et*1000,2)+' ‰</span>':'—'}</td><td class="num">${isFinite(r.ratio)?fmt(r.ratio,2):'> 1'}</td><td><span class="pill ${k}">${r.ratio<=1?'Verifica':'No verifica'}</span> <span class="hint">${r.txt}</span></td></tr>`;
+    return `<tr><td><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${r.L.color};margin-right:6px;vertical-align:middle"></span>${r.L.name}</td><td class="num">${fmt(r.L.P,1)} t</td><td class="num">${fmt(r.Mu,2)} tm</td><td class="num">${r.Mu>0?fmt(dir,0)+'°':'—'}</td><td class="num">${r.cap!=null?fmt(r.cap,2)+' tm':'—'}</td><td class="num">${r.na?fmt(r.na.c,1)+' cm<br><span class="hint">'+fmt(100*r.na.c/r.na.D,0)+' % de la profundidad en esa dirección · '+(r.na.et<0?'todas las barras comprimidas':'εt = '+fmt(r.na.et*1000,2)+' ‰')+'</span>':'—'}</td><td class="num">${isFinite(r.ratio)?fmt(r.ratio,2):'> 1'}</td><td><span class="pill ${k}">${r.ratio<=1?'Verifica':'No verifica'}</span> <span class="hint">${r.txt}</span></td></tr>`;
   }).join('');
 
   drawNA(m);

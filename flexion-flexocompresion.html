@@ -215,6 +215,12 @@ header p.author{margin:2px 0 0;font-size:12.5px;letter-spacing:.02em;color:var(-
           <option value="IC103">INPRES-CIRSOC 103 P.II-2021 (sismo)</option>
         </select>
       </label>
+      <label>Modelo del hormigón comprimido
+        <select id="conc">
+          <option value="hog">Parábola de Hognestad (f''c = 0,85·f'c, ε0 = 0,002, εcu = 0,003)</option>
+          <option value="rect">Bloque rectangular equivalente (0,85·f'c, a = β1·c)</option>
+        </select>
+      </label>
       <label class="capd"><input type="checkbox" id="capD"> <span><b>Diseño por capacidad</b> (φ = 1,00)</span></label>
       <p class="hint" id="critTxt"></p>
 
@@ -372,9 +378,9 @@ let layers = [{d:4,n:2,f:10},{d:17.5,n:2,f:10},{d:31,n:2,f:10}];
 const PAL=['#B0118A','#E07B00','#0E8C7F','#6A3FB5','#1F6FB5','#8C6D1F','#2E8B3E','#D14FA0','#4A5A66','#00A3C4'];
 let loads = [{name:'Caso Excel',P:0,Mx:4.4,My:0,color:PAL[0]},{name:'Biaxial',P:20,Mx:3,My:1.2,color:PAL[1]}];
 let show = {nom:true, des:false, ax:'x', uDes:true, lbl:true};
-try{ const s = JSON.parse(localStorage.getItem('ib-state')||'null'); if(s){ layers=s.layers||layers; loads=s.loads||loads; for(const k of ['tipo','ala','b','h','bf','bf2','hf','fc','fy','Es','rx','crit','cN','cF','cR']) if(s[k]!=null) $(k).value=s[k]; } }catch(e){}
+try{ const s = JSON.parse(localStorage.getItem('ib-state')||'null'); if(s){ layers=s.layers||layers; loads=s.loads||loads; for(const k of ['tipo','ala','b','h','bf','bf2','hf','fc','fy','Es','rx','crit','conc','cN','cF','cR']) if(s[k]!=null) $(k).value=s[k]; } }catch(e){}
 
-function save(){ try{ const o={layers,loads}; for(const k of ['tipo','ala','b','h','bf','bf2','hf','fc','fy','Es','rx','crit','cN','cF','cR']) o[k]=$(k).value; localStorage.setItem('ib-state',JSON.stringify(o)); }catch(e){} }
+function save(){ try{ const o={layers,loads}; for(const k of ['tipo','ala','b','h','bf','bf2','hf','fc','fy','Es','rx','crit','conc','cN','cF','cR']) o[k]=$(k).value; localStorage.setItem('ib-state',JSON.stringify(o)); }catch(e){} }
 
 const hasAla=()=>['T','L','X'].includes($('tipo').value);
 // ubicación por defecto: ala si di cae dentro del espesor del ala, si no alma
@@ -413,7 +419,7 @@ $('addLayer').onclick=()=>{const last=layers[layers.length-1]||{d:4,f:10}; layer
 $('addLoad').onclick=()=>{const used=new Set(loads.map(l=>l.color)); loads.push({name:'Caso '+(loads.length+1),P:0,Mx:0,My:0,color:PAL.find(c=>!used.has(c))||PAL[loads.length%PAL.length]}); renderLoadRows(); schedule();};
 for(const k of ['b','h','bf','bf2','hf','fc','fy','Es','rx','cN','cR']) $(k).addEventListener('input',()=>schedule());
 $('cF').addEventListener('change',()=>schedule());
-for(const k of ['crit','tipo','ala']) $(k).addEventListener('change',()=>{syncTipo();renderLayerRows();schedule();});
+for(const k of ['crit','conc','tipo','ala']) $(k).addEventListener('change',()=>{syncTipo();renderLayerRows();schedule();});
 $('capD').addEventListener('change',()=>schedule());
 function syncTipo(){ const t=$('tipo').value;
   document.querySelectorAll('.tl').forEach(e=>e.hidden=!(t==='T'||t==='L'||t==='X'||t==='U'||t==='Z'));
@@ -520,12 +526,12 @@ function model(){
   const As=bars.reduce((s,q)=>s+q.A,0), Ag=pp.A;
   const crit=$('crit').value;
   const ety = fyM===420 ? 0.002 : fy/Es;
-  const capD=$('capD').checked;
+  const capD=$('capD').checked, conc=(typeof tab!=='undefined'&&tab==='fc'&&$('conc'))?$('conc').value:'rect';   // Hognestad solo en flexo-compresión; M-φ conserva su ELU3 con bloque
   const phiC = capD?1:(crit==='IC103'?0.9:(crit==='C201Z'?0.75:0.65)), phiT = capD?1:0.9;
   const kMax = crit==='IC103'?0.70:(crit==='C201Z'?0.85:0.80);
   const P0 = 0.85*fc*(Ag-As)+fy*As;
   const Pt = -fy*As;
-  return {capD,phiT,tipo,ala,b,h,bf,bf2,hf,poly,yTop,ycg:pp.cy,fc,fy,Es,fcM,fyM,EsM,rx,b1,bars,barOut,As,Ag,crit,ety,phiC,kMax,P0,Pt,cap:kMax*phiC*P0};
+  return {conc,capD,phiT,tipo,ala,b,h,bf,bf2,hf,poly,yTop,ycg:pp.cy,fc,fy,Es,fcM,fyM,EsM,rx,b1,bars,barOut,As,Ag,crit,ety,phiC,kMax,P0,Pt,cap:kMax*phiC*P0};
 }
 function phiOf(m,et){
   if(m.capD) return 1;
@@ -549,6 +555,7 @@ function section(m,th,c){
     for(const q of m.bars){ const F=-q.A*m.fy; P+=F; Mx+=F*q.y; My+=F*q.x; }
     return {P,Mx:Mx/100,My:My/100,et:Infinity,c};
   }
+  if(m.conc==='hog') return sectionHog(m,th,c,ux,uy,smax,D);
   const a=Math.min(m.b1*c,D), lim=smax-a;
   // recorte del polígono por el semiplano u·p >= lim (Sutherland-Hodgman; en T/L puede dar tramos
   // degenerados sobre la recta de corte, que no aportan área ni momento)
@@ -569,6 +576,34 @@ function section(m,th,c){
     if(d<a) s-=0.85*m.fc;                            // hormigón desplazado
     const F=q.A*s; P+=F; Mx+=F*q.y; My+=F*q.x;
     const e_t=0.003*(d/c-1); if(e_t>et) et=e_t;
+  }
+  return {P,Mx:Mx/100,My:My/100,et,c,D};
+}
+// ---- hormigón con la parábola de Hognestad: integración por franjas paralelas al eje neutro ----
+const HOG={e0:0.002,ecu:0.003,eu:0.0038,k:0.85};   // f''c = 0,85·f'c; rama descendente lineal hasta 0,85·f''c en 0,0038
+function sigHog(m,e){ if(e<=0) return 0; const fc2=HOG.k*m.fc;
+  if(e<=HOG.e0){ const r=e/HOG.e0; return fc2*(2*r-r*r); } return fc2*(1-0.15*(e-HOG.e0)/(HOG.eu-HOG.e0)); }
+const _hogCache=new Map();
+function hogStrips(m,th,ux,uy,smax,D){ // franjas finas de toda la profundidad en la dirección th (se cachean por modelo y dirección)
+  const key=th.toFixed(9); let C=_hogCache.get(m); if(!C){ C=new Map(); _hogCache.set(m,C); }
+  let S=C.get(key); if(S) return S;
+  const N=240, ds=D/N, vx=-uy, vy=ux, Q=m.poly; S=new Array(N);
+  for(let i=0;i<N;i++){ const s=(i+0.5)*ds, tt=smax-s, xs=[];
+    for(let j=0;j<Q.length;j++){ const p=Q[j],q=Q[(j+1)%Q.length], tp=p[0]*ux+p[1]*uy, tq=q[0]*ux+q[1]*uy;
+      if((tp-tt)*(tq-tt)<0){ const k=(tt-tp)/(tq-tp); xs.push((p[0]+k*(q[0]-p[0]))*vx+(p[1]+k*(q[1]-p[1]))*vy); } }
+    xs.sort((a,b)=>a-b); let w=0, wv=0; for(let j=0;j+1<xs.length;j+=2){ const d=xs[j+1]-xs[j]; w+=d; wv+=d*(xs[j+1]+xs[j])/2; }
+    const vb=w>0?wv/w:0; S[i]={s,A:w*ds,x:tt*ux+vb*vx,y:tt*uy+vb*vy}; }
+  if(C.size>4000) C.clear(); C.set(key,S); return S;
+}
+function sectionHog(m,th,c,ux,uy,smax,D){
+  const S=hogStrips(m,th,ux,uy,smax,D); let P=0,Mx=0,My=0,et=-Infinity;
+  for(const st of S){ if(st.s>=c) break; const sg=sigHog(m,HOG.ecu*(1-st.s/c)); if(sg<=0) continue; const F=sg*st.A; P+=F; Mx+=F*st.y; My+=F*st.x; }
+  for(const q of m.bars){
+    const d=smax-(q.x*ux+q.y*uy), eps=HOG.ecu*(1-d/c);
+    let s=Math.max(-m.fy,Math.min(m.fy,eps*m.Es));
+    if(eps>0) s-=sigHog(m,eps);                      // hormigón desplazado
+    const F=q.A*s; P+=F; Mx+=F*q.y; My+=F*q.x;
+    const e_t=HOG.ecu*(d/c-1); if(e_t>et) et=e_t;
   }
   return {P,Mx:Mx/100,My:My/100,et,c,D};
 }
@@ -765,7 +800,7 @@ function surf(m,useDes){
 let res=[];
 function render(){
   const m=model(); save();
-  $('critTxt').textContent = m.capD ? `Diseño por capacidad: φ = 1,00 en toda la curva (IC-103 II Tabla 1.2 a) · φPn,máx = ${fmt(m.kMax,2)}·Po` : (m.crit==='IC103' ? 'Diseño por resistencia: φ = 0,90 constante · Pu ≤ 0,70·φ·Pn' : `Diseño por resistencia: φ = ${fmt(m.phiC,2)} (εt ≤ εty) a 0,90 (εt ≥ εty+0,003) · φPn,máx = ${fmt(m.kMax,2)}·φ·Po`);
+  $('critTxt').textContent = (m.conc==='hog'?'Hormigón: parábola de Hognestad (f\'\'c = 0,85·f\'c, ε0 = 0,002, εcu = 0,003). ':'Hormigón: bloque rectangular equivalente (0,85·f\'c, a = β1·c). ') + (m.capD ? `Diseño por capacidad: φ = 1,00 en toda la curva (IC-103 II Tabla 1.2 a) · φPn,máx = ${fmt(m.kMax,2)}·Po` : (m.crit==='IC103' ? 'Diseño por resistencia: φ = 0,90 constante · Pu ≤ 0,70·φ·Pn' : `Diseño por resistencia: φ = ${fmt(m.phiC,2)} (εt ≤ εty) a 0,90 (εt ≥ εty+0,003) · φPn,máx = ${fmt(m.kMax,2)}·φ·Po`));
   drawSection(m);
   const rho=m.As/m.Ag;
   // As,e por cara traccionada (flexión en Mx): barras traccionadas pesadas por di/d
@@ -1148,7 +1183,7 @@ document.body.dataset.tab=tab;
     catch(e){ $('dlMsg').textContent = e&&e.code==='declined' ? 'Descarga cancelada.' : e&&e.code==='rate_limited' ? 'Ya hay una descarga pendiente; esperá un momento.' : 'No se pudo descargar en esta vista.'; } };
  }catch(e){} })();
 // ---------- proyectos ----------
-const KEYS=['tipo','ala','b','h','bf','bf2','hf','fc','fy','Es','rx','crit','cN','cF','cR','regFl','mfEcu','mfE0','mfFr'];
+const KEYS=['tipo','ala','b','h','bf','bf2','hf','fc','fy','Es','rx','crit','conc','cN','cF','cR','regFl','mfEcu','mfE0','mfFr'];
 let projName='';
 function getState(){ const o={layers:JSON.parse(JSON.stringify(layers)),loads:JSON.parse(JSON.stringify(loads))}; for(const k of KEYS) o[k]=$(k).value; o.capD=$('capD').checked; return o; }
 function setState(o){ layers=o.layers||[]; loads=o.loads||[]; for(const k of KEYS) if(o[k]!=null&&$(k)) $(k).value=o[k]; $('capD').checked=!!o.capD; syncTipo(); renderLayerRows(); renderLoadRows(); render(); }
@@ -1186,7 +1221,7 @@ $('pFile').addEventListener('change',()=>{ const fl=$('pFile').files[0]; if(!fl)
   rd.onerror=()=>msg('No se pudo leer el archivo.'); rd.readAsText(fl); });
 $('pClear').onclick=()=>only('pClearPanel');
 $('pClearCancel').onclick=()=>only(null);
-$('pClearOk').onclick=()=>{ const blank={tipo:'R',ala:'sup',b:20,h:40,bf:60,hf:10,fc:30,fy:420,Es:200000,rx:4,crit:'C201E',cN:8,cF:16,cR:5,regFl:'C201',mfEcu:0.003,mfE0:0.002,mfFr:0.62,
+$('pClearOk').onclick=()=>{ const blank={tipo:'R',ala:'sup',b:20,h:40,bf:60,hf:10,fc:30,fy:420,Es:200000,rx:4,crit:'C201E',conc:'hog',cN:8,cF:16,cR:5,regFl:'C201',mfEcu:0.003,mfE0:0.002,mfFr:0.62,
   layers:[{d:4,n:0,f:12},{d:36,n:0,f:12}], loads:[{name:'Caso 1',P:0,Mx:0,My:0,color:PAL[0]}]}; setState(blank); setName(''); only(null); msg('Datos limpiados: cargá la sección, la armadura y las solicitaciones.'); };
 // ---------- memoria de cálculo en Word (.docx) ----------
 const X=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');

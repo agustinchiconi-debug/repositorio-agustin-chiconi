@@ -529,7 +529,8 @@ function model(){
   const capD=$('capD').checked, conc=(typeof tab!=='undefined'&&tab==='fc'&&$('conc'))?$('conc').value:'rect';   // Hognestad solo en flexo-compresión; M-φ conserva su ELU3 con bloque
   const phiC = capD?1:(crit==='IC103'?0.9:(crit==='C201Z'?0.75:0.65)), phiT = capD?1:0.9;
   const kMax = crit==='IC103'?0.70:(crit==='C201Z'?0.85:0.80);
-  const P0 = 0.85*fc*(Ag-As)+fy*As;
+  // Po: con Hognestad, deformación uniforme ε0 = 0,002 (f''c en todo el hormigón y el acero a min(fy, Es·ε0)), coherente con la curva
+  const P0 = conc==='hog' ? 0.85*fc*(Ag-As)+Math.min(fy,Es*0.002)*As : 0.85*fc*(Ag-As)+fy*As;
   const Pt = -fy*As;
   return {conc,capD,phiT,tipo,ala,b,h,bf,bf2,hf,poly,yTop,ycg:pp.cy,fc,fy,Es,fcM,fyM,EsM,rx,b1,bars,barOut,As,Ag,crit,ety,phiC,kMax,P0,Pt,cap:kMax*phiC*P0};
 }
@@ -547,8 +548,9 @@ function section(m,th,c){
   const proj=cr.map(p=>p[0]*ux+p[1]*uy), smax=Math.max(...proj), D=smax-Math.min(...proj);
   let P=0,Mx=0,My=0,et=-Infinity;
   if(c===Infinity){
+    const fs=m.conc==='hog'?Math.min(m.fy,m.Es*HOG.e0):m.fy;   // Hognestad: compresión uniforme con ε0 = 0,002
     P=0.85*m.fc*m.Ag;
-    for(const q of m.bars){ const F=q.A*(m.fy-0.85*m.fc); P+=F; Mx+=F*q.y; My+=F*q.x; }
+    for(const q of m.bars){ const F=q.A*(fs-0.85*m.fc); P+=F; Mx+=F*q.y; My+=F*q.x; }
     return {P,Mx:Mx/100,My:My/100,et:-0.003,c};
   }
   if(c===0){
@@ -597,13 +599,16 @@ function hogStrips(m,th,ux,uy,smax,D){ // franjas finas de toda la profundidad e
 }
 function sectionHog(m,th,c,ux,uy,smax,D){
   const S=hogStrips(m,th,ux,uy,smax,D); let P=0,Mx=0,My=0,et=-Infinity;
-  for(const st of S){ if(st.s>=c) break; const sg=sigHog(m,HOG.ecu*(1-st.s/c)); if(sg<=0) continue; const F=sg*st.A; P+=F; Mx+=F*st.y; My+=F*st.x; }
+  // sección toda comprimida (c > D): la deformación pivota en ε0 a la profundidad (1 − ε0/εcu)·D, así la curva
+  // tiende con continuidad a la compresión uniforme ε0 (Po) cuando c → ∞
+  const sp=(1-HOG.e0/HOG.ecu)*D, etop=c>D?HOG.e0*c/(c-sp):HOG.ecu;
+  for(const st of S){ if(st.s>=c) break; const sg=sigHog(m,etop*(1-st.s/c)); if(sg<=0) continue; const F=sg*st.A; P+=F; Mx+=F*st.y; My+=F*st.x; }
   for(const q of m.bars){
-    const d=smax-(q.x*ux+q.y*uy), eps=HOG.ecu*(1-d/c);
+    const d=smax-(q.x*ux+q.y*uy), eps=etop*(1-d/c);
     let s=Math.max(-m.fy,Math.min(m.fy,eps*m.Es));
     if(eps>0) s-=sigHog(m,eps);                      // hormigón desplazado
     const F=q.A*s; P+=F; Mx+=F*q.y; My+=F*q.x;
-    const e_t=HOG.ecu*(d/c-1); if(e_t>et) et=e_t;
+    const e_t=etop*(d/c-1); if(e_t>et) et=e_t;
   }
   return {P,Mx:Mx/100,My:My/100,et,c,D};
 }
@@ -963,7 +968,7 @@ function draw2D(m){
   const zr=h=>h?{[comp]:0,P:h.P}:null;
   if(X0.cmp && Math.abs(X0.cmp.P-m.P0)<1e-6*m.P0) X0.cmp.c=Infinity;
   if(X0.t && Math.abs(X0.t.P-m.Pt)<1e-6*Math.abs(m.Pt)) X0.t.c=0;
-  const rows=[['1 · Tracción pura (Mn = 0)',X0.t?.c??null,zr(X0.t)],['2 · Compresión pura (Mn = 0)',X0.cmp?.c??null,zr(X0.cmp)],['3 · Flexión pura (Pn = 0)',c0,c0?section(m,th1,c0):null],['4 · Falla balanceada (εt = εty)',cb,section(m,th1,cb)],['Referencia: fin de control por tracción (εt = εty + 0,003)',dt*0.003/(0.006+m.ety),section(m,th1,dt*0.003/(0.006+m.ety))],['Tracción máxima (Pnt = fy·Ast, todo el acero en fluencia)',0,section(m,th1,0)],['Compresión máxima (Po = 0,85·f’c·(Ag − Ast) + fy·Ast)',Infinity,section(m,th1,Infinity)]];
+  const rows=[['1 · Tracción pura (Mn = 0)',X0.t?.c??null,zr(X0.t)],['2 · Compresión pura (Mn = 0)',X0.cmp?.c??null,zr(X0.cmp)],['3 · Flexión pura (Pn = 0)',c0,c0?section(m,th1,c0):null],['4 · Falla balanceada (εt = εty)',cb,section(m,th1,cb)],['Referencia: fin de control por tracción (εt = εty + 0,003)',dt*0.003/(0.006+m.ety),section(m,th1,dt*0.003/(0.006+m.ety))],['Tracción máxima (Pnt = fy·Ast, todo el acero en fluencia)',0,section(m,th1,0)],[m.conc==='hog'?'Compresión máxima (Po = 0,85·f’c·(Ag − Ast) + mín(fy; Es·0,002)·Ast, ε uniforme = 0,002)':'Compresión máxima (Po = 0,85·f’c·(Ag − Ast) + fy·Ast)',Infinity,section(m,th1,Infinity)]];
   // comparación solicitaciones vs. diseño en esta dirección
   { const pill=(ok,t)=>`<span class="pill ${ok?'ok':'bad'}">${t}</span>`;
     const Pt_d=m.phiT*m.Pt;

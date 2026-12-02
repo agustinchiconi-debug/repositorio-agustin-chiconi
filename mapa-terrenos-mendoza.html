@@ -295,7 +295,7 @@ zonas.forEach(z => {
 // ---------- LEYENDA Y TABLA ----------
 document.getElementById("legend").innerHTML = "<b>USD por m² (mediana de zona)</b>" +
   BINS.map(b=>`<div><span class="sw" style="background:${b.c}"></span>${b.t}</div>`).join("") +
-  `<div><span class="sw" style="background:#BBB"></span>Fincas / sin dato comparable</div>` +
+  `<div><span class="sw" style="background:#BBB"></span>Fincas o lotes grandes (sin dato comparable)</div>` +
   `<div><span class="sw" style="background:#fff;border:2.5px solid #1B2226"></span>Departamentos foco (borde grueso)</div>`;
 
 const ORDEN_DEP = ["Luján de Cuyo","Godoy Cruz","Maipú","Capital","Guaymallén","Las Heras"];
@@ -310,7 +310,7 @@ function renderTabla(){
     else zs.sort((a,b)=>(b.med??-1)-(a.med??-1));
     zs.forEach(z => {
       const tr = document.createElement("tr"); tr.className="z"+(FOCO.has(z.dep)?" foco":"");
-      tr.innerHTML = `<td><span class="sw" style="width:10px;height:10px;background:${z.med!=null?color(z.med):"#BBB"}"></span> ${z.nom}</td><td class="n">${z.med!=null?fmt(z.med):"–"}</td><td class="n">${z.med!=null?fmt(z.min)+"–"+fmt(z.max):"fincas"}</td><td class="n">${z.n}</td>`;
+      tr.innerHTML = `<td><span class="sw" style="width:10px;height:10px;background:${z.med!=null?color(z.med):"#BBB"}"></span> ${z.nom}</td><td class="n">${z.med!=null?fmt(z.med):"–"}</td><td class="n">${z.med!=null?fmt(z.min)+"–"+fmt(z.max):"sólo lotes grandes"}</td><td class="n">${z.n}</td>`;
       tr.onclick = () => { map.setView([z.lat,z.lng],14); markers[z.id].openPopup(); };
       tb.appendChild(tr);
     });

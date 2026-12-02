@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa de precios de terrenos – Gran Mendoza (dic 2026)</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;color:#1B2226;background:#EEF0EE}
+#wrap{display:flex;height:100vh}
+#side{width:400px;min-width:320px;overflow:auto;padding:16px;background:#FAFBFA;border-right:1px solid #D3D8D6}
+#map{flex:1}
+h1{font-size:19px;margin:0 0 4px}
+.sub{font-size:13px;color:#5B656A;margin:0 0 12px}
+.legend{display:flex;flex-direction:column;gap:3px;font-size:12px;margin:8px 0 14px}
+.legend div{display:flex;align-items:center;gap:6px}
+.sw{width:16px;height:16px;border-radius:50%;border:1px solid #0003;display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:4px 5px;border-bottom:1px solid #E2E6E4;text-align:left}
+th{position:sticky;top:0;background:#FAFBFA;cursor:pointer;user-select:none}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.dep td{background:#E8EDEB;font-weight:600}
+tr.z{cursor:pointer}
+tr.z:hover td{background:#F0F4F8}
+tr.foco td:first-child{border-left:3px solid #2E5B87}
+.note{font-size:11.5px;color:#5B656A;line-height:1.45;margin-top:14px}
+.ctrl{font-size:12.5px;margin:6px 0 10px}
+.ctrl label{margin-right:10px}
+.leaflet-popup-content{font-size:12.5px;max-width:360px}
+.leaflet-popup-content h3{margin:0 0 4px;font-size:14px}
+.leaflet-popup-content ul{padding-left:16px;margin:4px 0}
+.tag{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:3px;background:#2E5B87;color:#fff;margin-left:4px}
+.lbl{background:none;border:none;box-shadow:none;font-weight:700;font-size:11px;color:#1B2226;text-shadow:0 0 3px #fff,0 0 3px #fff}
+@media(max-width:800px){#wrap{flex-direction:column;height:auto}#side{width:100%;max-height:none}#map{height:70vh}}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="side">
+  <h1>Precios de terrenos en venta – Gran Mendoza</h1>
+  <p class="sub">Relevamiento de avisos publicados (precios pedidos, no de cierre) · diciembre 2026 · foco en Luján de Cuyo, Godoy Cruz y Maipú</p>
+  <div class="ctrl">
+    <label><input type="checkbox" id="chkAvisos" checked> Mostrar avisos individuales</label>
+    <label><input type="checkbox" id="chkLabels" checked> Etiquetas (desde zoom 12)</label>
+  </div>
+  <div class="legend" id="legend"></div>
+  <table id="tbl"><thead><tr><th data-k="zona">Zona</th><th class="n" data-k="med">USD/m² (mediana)</th><th class="n" data-k="rango">Rango</th><th class="n" data-k="n">Avisos</th></tr></thead><tbody></tbody></table>
+  <div class="note">
+    <b>Cómo leer el mapa.</b> Cada círculo grande es una zona: el color indica la mediana de USD/m² de los avisos relevados y el tamaño, la cantidad de avisos. Los puntos chicos son avisos individuales, ubicados de forma <i>aproximada</i> (centro del barrio/distrito con un leve desplazamiento, no la dirección exacta). Clic en una zona para ver los avisos.<br><br>
+    <b>Criterio.</b> USD/m² = precio publicado ÷ superficie total del lote. Para la mediana se excluyen fincas y fracciones grandes (&gt; 3.000 m²) y avisos con datos inconsistentes; esos se muestran en gris.<br><br>
+    <b>Referencias agregadas.</b> Properati: Luján de Cuyo ≈ USD 95/m² promedio (may-2026). Ciudad de Mendoza, Quinta Sección: USD 300–900/m² según frente y potencial constructivo (MendozaInsights). Zona vitivinícola: USD 15–50/m² (Roomix).<br><br>
+    <b>Limitaciones.</b> Muestra chica (~110 avisos; Luján ciudad tiene un solo aviso) obtenida mediante buscadores, ya que los portales no se pudieron consultar directamente. Muchos avisos no tienen fecha visible y pueden estar desactualizados. Sirve como orientación, no como tasación.<br><br>
+    <b>Fuentes:</b> Zonaprop, Argenprop, Mercado Libre Inmuebles, RE/MAX, Roomix, Properati, Inmoup, MendozaInsights.
+  </div>
+</div>
+<div id="map"></div>
+</div>
+<script>
+// ---------- DATOS ----------
+// zonas: id, depto, nombre, lat, lng, foco (departamento prioritario)
+const ZONAS = [
+  // Luján de Cuyo
+  {id:"chacras", dep:"Luján de Cuyo", nom:"Chacras de Coria", lat:-32.990, lng:-68.876},
+  {id:"vistalba", dep:"Luján de Cuyo", nom:"Vistalba", lat:-33.022, lng:-68.905},
+  {id:"puntilla", dep:"Luján de Cuyo", nom:"La Puntilla / Palmares Valley", lat:-32.963, lng:-68.880},
+  {id:"carrodilla", dep:"Luján de Cuyo", nom:"Carrodilla", lat:-32.975, lng:-68.853},
+  {id:"drummond", dep:"Luján de Cuyo", nom:"Mayor Drummond", lat:-33.000, lng:-68.838},
+  {id:"lujancentro", dep:"Luján de Cuyo", nom:"Luján ciudad", lat:-33.036, lng:-68.878},
+  {id:"viamonte", dep:"Luján de Cuyo", nom:"Viamonte / Brown (Chacras sur)", lat:-33.005, lng:-68.865},
+  {id:"perdriel", dep:"Luján de Cuyo", nom:"Perdriel", lat:-33.085, lng:-68.882},
+  {id:"compuertas", dep:"Luján de Cuyo", nom:"Las Compuertas / Piedemonte", lat:-33.040, lng:-68.965},
+  {id:"agrelo", dep:"Luján de Cuyo", nom:"Agrelo / Ugarteche (fincas)", lat:-33.125, lng:-68.905},
+  // Godoy Cruz
+  {id:"gccentro", dep:"Godoy Cruz", nom:"Godoy Cruz centro / Villa Marini", lat:-32.927, lng:-68.845},
+  {id:"bombal", dep:"Godoy Cruz", nom:"Bombal Sur", lat:-32.938, lng:-68.838},
+  {id:"trapiche", dep:"Godoy Cruz", nom:"Benegas / Trapiche", lat:-32.912, lng:-68.862},
+  {id:"hipodromo", dep:"Godoy Cruz", nom:"Villa Hipódromo / Las Acacias", lat:-32.918, lng:-68.848},
+  {id:"cervantes", dep:"Godoy Cruz", nom:"Acceso Sur / Cervantes / Rodríguez Peña", lat:-32.948, lng:-68.818},
+  // Maipú
+  {id:"luzuriaga", dep:"Maipú", nom:"Luzuriaga (El Torreón)", lat:-32.945, lng:-68.795},
+  {id:"gutierrez", dep:"Maipú", nom:"General Gutiérrez", lat:-32.962, lng:-68.780},
+  {id:"maipucentro", dep:"Maipú", nom:"Maipú ciudad", lat:-32.983, lng:-68.787},
+  {id:"coquimbito", dep:"Maipú", nom:"Coquimbito", lat:-32.985, lng:-68.757},
+  {id:"russell", dep:"Maipú", nom:"Russell", lat:-33.015, lng:-68.800},
+  {id:"lunlunta", dep:"Maipú", nom:"Lunlunta", lat:-33.045, lng:-68.815},
+  {id:"cruzpiedra", dep:"Maipú", nom:"Cruz de Piedra", lat:-33.030, lng:-68.765},
+  {id:"rodeomedio", dep:"Maipú", nom:"Rodeo del Medio", lat:-32.985, lng:-68.700},
+  {id:"beltran", dep:"Maipú", nom:"Fray Luis Beltrán", lat:-33.005, lng:-68.660},
+  // Capital
+  {id:"quinta", dep:"Capital", nom:"Quinta Sección", lat:-32.893, lng:-68.858},
+  {id:"sexta", dep:"Capital", nom:"Sexta Sección", lat:-32.875, lng:-68.860},
+  {id:"cuarta", dep:"Capital", nom:"Cuarta Sección", lat:-32.877, lng:-68.835},
+  // Guaymallén
+  {id:"dorrego", dep:"Guaymallén", nom:"Dorrego / Las Cañas", lat:-32.910, lng:-68.822},
+  {id:"villanueva", dep:"Guaymallén", nom:"Villa Nueva", lat:-32.900, lng:-68.790},
+  {id:"golf", dep:"Guaymallén", nom:"San Francisco del Monte / Club de Golf", lat:-32.925, lng:-68.800},
+  {id:"rodeocruz", dep:"Guaymallén", nom:"Rodeo de la Cruz", lat:-32.915, lng:-68.745},
+  // Las Heras
+  {id:"challao", dep:"Las Heras", nom:"El Challao", lat:-32.850, lng:-68.885},
+  {id:"dalvian", dep:"Capital", nom:"Dalvian", lat:-32.870, lng:-68.888},
+];
+
+// avisos: zona, descripción, m2, usd, fuente, excluir (fincas / >3000 m2 / dato dudoso)
+const AVISOS = [
+  // --- Luján de Cuyo ---
+  ["chacras","Lote 800 m²",800,90000,"Zonaprop"],
+  ["chacras","B° Aguaribay (zona Vertientes) 500 m²",500,135000,"Zonaprop"],
+  ["chacras","B° Aguaribay 811 m², listo para escriturar",811,110000,"Zonaprop"],
+  ["chacras","Barrio privado 954 m²",954,95400,"RE/MAX"],
+  ["chacras","Viamonte al 1000, 676 m²",676,79678,"Argenprop"],
+  ["vistalba","Acacias de Vistalba 500 m² (financiado, entrega 30 meses)",500,42000,"Zonaprop"],
+  ["vistalba","Ruta 82, 1.627 m²",1627,138000,"Roomix"],
+  ["vistalba","Barrio privado 600–800 m² (desde)",700,40000,"Mercado Libre"],
+  ["vistalba","Viñedos del Piedemonte 500 m² (precio atípico)",500,6000,"Argenprop",1],
+  ["puntilla","Lote 570 m²",570,80000,"Zonaprop/ML"],
+  ["puntilla","Palmares Valley 518 m², apto crédito",518,83000,"Zonaprop"],
+  ["puntilla","Prolong. Darragueira 8100, 1.623 m²",1623,160000,"Mercado Libre"],
+  ["carrodilla","B° Lar de Boedo III 500 m²",500,65000,"Mercado Libre"],
+  ["carrodilla","Abedul Barrio Privado 600 m²",600,34900,"Zonaprop"],
+  ["carrodilla","Abedul Barrio Privado 500 m²",500,30000,"Zonaprop"],
+  ["drummond","Lotes 1.000 m² (Greenwood)",1000,60000,"Zonaprop"],
+  ["drummond","B° Atardeceres de Vieytes 900 m²",900,43200,"RE/MAX"],
+  ["drummond","B° Atardeceres de Vieytes 900 m²",900,42000,"RE/MAX"],
+  ["drummond","Lote 512 m²",512,36000,"Argenprop"],
+  ["drummond","Terra Perugia 976 m²",976,23000,"Argenprop"],
+  ["drummond","Lote 756 m²",756,38000,"Argenprop"],
+  ["drummond","Lote ~491 m² (superficie dudosa en el aviso)",491,40000,"Argenprop"],
+  ["drummond","Rincón de Aráoz (Aráoz al 700) 506 m²",506,59000,"Zonaprop"],
+  ["lujancentro","San Martín 861, 500 m² (bajó de USD 280.000)",500,260000,"Mercado Libre"],
+  ["viamonte","B° Privado Terruño de Brown 500 m²",500,70000,"Mercado Libre"],
+  ["viamonte","B° Privado Solares de Viamonte 1.000 m²",1000,70000,"Mercado Libre"],
+  ["viamonte","B° Privado Quatro Viamonte 698 m²",698,69000,"Mercado Libre"],
+  ["perdriel","Lote 2.090 m²",2090,50000,"Mercado Libre"],
+  ["perdriel","Lote 300 m²",300,9000,"Mercado Libre"],
+  ["perdriel","Terrada, 750 m²",750,22000,"Argenprop"],
+  ["perdriel","Cobos, 314 m²",314,9000,"Argenprop"],
+  ["perdriel","Lote 240 m²",240,10000,"Argenprop"],
+  ["perdriel","B° Solares de Brandsen II 300 m²",300,13000,"Argenprop"],
+  ["perdriel","Terrada, 364 m²",364,16000,"Argenprop"],
+  ["perdriel","B° Plaza Malbec (Olavarría) 1.000 m²",1000,46000,"Argenprop"],
+  ["perdriel","Barrio privado 750 m²",750,60000,"Argenprop"],
+  ["compuertas","Pircas Blancas 410 m²",410,9000,"RE/MAX"],
+  ["compuertas","Predio 2.000 m²",2000,10000,"Argenprop"],
+  ["compuertas","Barrio privado (Potrerillos) ~2.030 m²",2030,110194,"Mercado Libre"],
+  ["agrelo","Finca 4 ha con viñedo",40000,525000,"Mercado Libre",1],
+  ["agrelo","Ugarteche, finca 12,5 ha",125000,150000,"Mercado Libre",1],
+  // --- Godoy Cruz ---
+  ["gccentro","Montecaseros 400, 660 m²",660,170000,"Argenprop"],
+  ["gccentro","Álvarez Condarco 100, 1.000 m²",1000,170000,"Argenprop"],
+  ["gccentro","Álvarez Condarco 100, 1.000 m² (otro aviso)",1000,195000,"Roomix"],
+  ["gccentro","Perito Moreno 825, 375 m²",375,87000,"Argenprop"],
+  ["gccentro","25 de Mayo 2798, 3.793 m² (desarrollo)",3793,1000000,"Roomix",1],
+  ["bombal","Bombal Sur 400 m²",400,60000,"Zonaprop"],
+  ["gccentro","Sarmiento, 3.760 m² (aviso: USD 250/m²)",3760,940000,"Argenprop",1],
+  ["hipodromo","Villa Hipódromo 405 m²",405,79000,"Argenprop"],
+  ["hipodromo","Villa Hipódromo 243 m²",243,25000,"Argenprop"],
+  ["hipodromo","B° Las Acacias (La Plata 500) 342 m², todos los servicios",342,27000,"Argenprop"],
+  ["cervantes","Lateral Este Acceso Sur 2100, 7.200 m² (industrial)",7200,690000,"Argenprop",1],
+  ["trapiche","B° Jardín Trapiche, Ituzaingó 834, 13.001 m²",13001,750000,"Roomix",1],
+  ["cervantes","Carril Cervantes 1500, 5.570 m²",5570,830000,"Argenprop",1],
+  ["cervantes","Rodríguez Peña, 47.244 m²",47244,3500000,"Argenprop",1],
+  // --- Maipú ---
+  ["luzuriaga","B° privado Olivos del Torreón 604 m²",604,60000,"Argenprop"],
+  ["luzuriaga","B° Lomas del Torreón 450 m²",450,47500,"Argenprop"],
+  ["luzuriaga","Terreno apto PH 520 m²",520,45000,"Argenprop"],
+  ["luzuriaga","Lote 2.000 m²",2000,176000,"Argenprop"],
+  ["luzuriaga","Callejón Salinas 4.400 m²",4400,115000,"Argenprop",1],
+  ["gutierrez","Bruno Morón, 315 m²",315,17000,"Argenprop"],
+  ["gutierrez","Cerca de Maipú centro, 1.368 m²",1368,85000,"Argenprop"],
+  ["maipucentro","Vieytes 2500, 590 m²",590,48000,"Argenprop"],
+  ["maipucentro","Ruta 60 y Laprida, 385 m²",385,18000,"Mercado Libre"],
+  ["maipucentro","Terrada, 500 m²",500,17900,"Mercado Libre"],
+  ["maipucentro","Carril Rodríguez Peña, industrial 10.000 m²",10000,1700000,"Argenprop",1],
+  ["coquimbito","Lote 366 m²",366,15500,"Zonaprop"],
+  ["coquimbito","Lote 458 m²",458,13400,"Zonaprop"],
+  ["coquimbito","Lote 1.025 m²",1025,27000,"Zonaprop"],
+  ["coquimbito","Ubicación estratégica 3.200 m²",3200,138000,"Zonaprop",1],
+  ["russell","Lote 300 m²",300,15000,"Zonaprop"],
+  ["russell","Lote 580 m²",580,19000,"Zonaprop"],
+  ["russell","Lote 5.438 m²",5438,150000,"Zonaprop",1],
+  ["russell","Ruta 60, 10.000 m²",10000,150000,"Argenprop",1],
+  ["lunlunta","Lote 500 m²",500,23700,"Argenprop"],
+  ["lunlunta","Lote 752 m²",752,35000,"Argenprop"],
+  ["lunlunta","Lote 1.200 m²",1200,38000,"Argenprop"],
+  ["lunlunta","Propiedad 1.125 m² (superficie inconsistente)",1125,115000,"Argenprop",1],
+  ["cruzpiedra","Cruz Videla 2011, 500 m²",500,16000,"Mercado Libre"],
+  ["cruzpiedra","B° Piedras del Sur 350 m²",350,19000,"Mercado Libre"],
+  ["cruzpiedra","Lote 1.000 m²",1000,20000,"Mercado Libre"],
+  ["rodeomedio","B° Las Retamas 300 m²",300,5000,"Mercado Libre"],
+  ["rodeomedio","B° Privado El Bosque 423 m²",423,25000,"Mercado Libre"],
+  ["rodeomedio","Lote 755 m²",755,57000,"Mercado Libre"],
+  ["beltran","B° Las Retamas Los Baños 316 m²",316,20500,"Mercado Libre"],
+  ["beltran","Los Álamos y Rodríguez 500 m²",500,13000,"Mercado Libre"],
+  // --- Capital ---
+  ["sexta","Olascoaga al 2700, 328 m²",328,58000,"Argenprop"],
+  ["sexta","Olascoaga 2200, ~198 m²",198,45000,"Argenprop"],
+  ["sexta","Tiburcio Benegas 2300, 1.038 m²",1038,240000,"Argenprop"],
+  ["sexta","Boulogne Sur Mer 1556, 1.000 m² frente al parque (FOT 2,5)",1000,390000,"Zonaprop"],
+  ["quinta","Cnel. Rodríguez al 100, 314 m²",314,78000,"Zonaprop"],
+  ["quinta","Joaquín V. González 380, ~243 m²",243,92000,"Argenprop"],
+  ["cuarta","Av. Mitre, 293 m²",293,45000,"RE/MAX"],
+  ["dalvian","Av. Champagnat, 510 m²",510,83000,"Mercado Libre"],
+  // --- Guaymallén ---
+  ["dorrego","Sobremonte 1000, 359 m²",359,40000,"Argenprop"],
+  ["dorrego","Berutti 1088, 1.000 m²",1000,160000,"RE/MAX"],
+  ["dorrego","Julián Barraquero, 470 m²",470,65000,"Zonaprop"],
+  ["dorrego","Las Cañas 1808, B° La Barraca 710 m²",710,195000,"Zonaprop"],
+  ["villanueva","Julián Barraquero, 470 m²",470,55000,"Zonaprop"],
+  ["villanueva","Tirasso 1900, 500 m²",500,32000,"Zonaprop"],
+  ["villanueva","Talcahuano (Acceso Este) 7.300 m²",7300,800000,"Zonaprop",1],
+  ["golf","Club de Golf Mendoza 471 m²",471,110000,"Zonaprop"],
+  ["golf","Calle Carabelas 2.499 m²",2499,170000,"Mercado Libre"],
+  ["rodeocruz","B° cerrado Balcones del Sol 340 m²",340,17000,"Argenprop"],
+  ["rodeocruz","Adolfo Calle, 220 m²",220,10500,"Argenprop"],
+  ["rodeocruz","Milagros 8000, 3.372 m² (precio atípico)",3372,15000,"Argenprop",1],
+  // --- Las Heras ---
+  ["challao","Lote 550 m²",550,69290,"Argenprop"],
+  ["challao","B° Ruca Cura 2.086 m²",2086,129000,"Argenprop"],
+  ["challao","Lote 205 m²",205,16000,"Argenprop"],
+  ["challao","La Pampa s/n, 284 m²",284,14000,"Argenprop"],
+  ["challao","La Bodeguita 1900, 651 m²",651,60000,"Argenprop"],
+  ["challao","Lote 300 m²",300,8000,"Argenprop"],
+  ["challao","Mendoza Norte Country Club ~560 m²",560,53500,"Zonaprop"],
+];
+
+const FOCO = new Set(["Luján de Cuyo","Godoy Cruz","Maipú"]);
+
+// ---------- ESCALA ----------
+const BINS = [
+  {max:40,  c:"#FFF3B0", t:"< 40"},
+  {max:80,  c:"#FDCB6E", t:"40 – 80"},
+  {max:130, c:"#F5904B", t:"80 – 130"},
+  {max:200, c:"#D9534F", t:"130 – 200"},
+  {max:1e9, c:"#8E1B3A", t:"> 200"},
+];
+const color = v => (BINS.find(b => v < b.max) || BINS[BINS.length-1]).c;
+const fmt = n => n.toLocaleString("es-AR",{maximumFractionDigits:0});
+const median = a => { const s=[...a].sort((x,y)=>x-y), m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; };
+
+// ---------- CÁLCULO ----------
+const avisos = AVISOS.map(([z,d,m2,usd,f,ex]) => ({z,d,m2,usd,f,ex:!!ex,pm2:usd/m2}));
+const zonas = ZONAS.map(z => {
+  const todos = avisos.filter(a => a.z===z.id);
+  const val = todos.filter(a => !a.ex).map(a => a.pm2);
+  return {...z, todos, n:val.length, med: val.length?median(val):null,
+          min: val.length?Math.min(...val):null, max: val.length?Math.max(...val):null};
+});
+
+// ---------- MAPA ----------
+const map = L.map("map").setView([-32.97,-68.83], 11);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,
+  attribution:'&copy; OpenStreetMap'}).addTo(map);
+
+const capaZonas = L.layerGroup().addTo(map);
+const capaAvisos = L.layerGroup().addTo(map);
+const capaLabels = L.layerGroup();
+let labelsOn = true;
+function syncLabels(){ (labelsOn && map.getZoom()>=12) ? capaLabels.addTo(map) : capaLabels.remove(); }
+map.on("zoomend", syncLabels);
+const markers = {};
+
+function popupZona(z){
+  const filas = z.todos.sort((a,b)=>b.pm2-a.pm2).map(a =>
+    `<li style="${a.ex?'color:#888':''}">${a.d}: <b>USD ${fmt(a.usd)}</b> → USD ${fmt(a.pm2)}/m² <i>(${a.f})</i>${a.ex?' · excluido':''}</li>`).join("");
+  const res = z.med!=null
+    ? `Mediana <b>USD ${fmt(z.med)}/m²</b> · rango ${fmt(z.min)}–${fmt(z.max)} · ${z.n} aviso(s)`
+    : `Sin lotes urbanos comparables (sólo fincas / fracciones grandes)`;
+  return `<h3>${z.nom}${FOCO.has(z.dep)?'<span class="tag">foco</span>':''}</h3><div>${z.dep}</div><div style="margin:4px 0">${res}</div><ul>${filas}</ul>`;
+}
+
+// jitter determinístico para los avisos
+function jitter(i, k){ const a = Math.sin(i*12.9898+k*78.233)*43758.5453; return (a-Math.floor(a)-0.5); }
+
+zonas.forEach(z => {
+  const v = z.med;
+  const r = 9 + Math.sqrt(Math.max(z.todos.length,1))*5;
+  const m = L.circleMarker([z.lat,z.lng],{radius:r, color: FOCO.has(z.dep)?"#1B2226":"#555",
+     weight: FOCO.has(z.dep)?2.5:1.2, fillColor: v!=null?color(v):"#BBBBBB", fillOpacity:0.8})
+    .bindPopup(popupZona(z),{maxWidth:380}).addTo(capaZonas);
+  markers[z.id]=m;
+  L.marker([z.lat,z.lng],{icon:L.divIcon({className:"lbl",html:
+     `<div style="transform:translate(${r+3}px,-8px);white-space:nowrap">${z.nom.split(" / ")[0]}${v!=null?" · "+fmt(v):""}</div>`,iconSize:[0,0]}),interactive:false})
+    .addTo(capaLabels);
+  z.todos.forEach((a,i) => {
+    const d = 0.006;
+    L.circleMarker([z.lat+jitter(i,1)*d*2, z.lng+jitter(i,2)*d*2.4],{radius:4, weight:1, color:"#222",
+      fillColor: a.ex?"#BBBBBB":color(a.pm2), fillOpacity:0.95})
+      .bindPopup(`<b>${z.nom}</b><br>${a.d}<br>USD ${fmt(a.usd)} · ${fmt(a.m2)} m²<br><b>USD ${fmt(a.pm2)}/m²</b><br><i>${a.f}${a.ex?' · excluido de la mediana':''}</i><br><span style="color:#888">ubicación aproximada</span>`)
+      .addTo(capaAvisos);
+  });
+});
+
+// ---------- LEYENDA Y TABLA ----------
+document.getElementById("legend").innerHTML = "<b>USD por m² (mediana de zona)</b>" +
+  BINS.map(b=>`<div><span class="sw" style="background:${b.c}"></span>${b.t}</div>`).join("") +
+  `<div><span class="sw" style="background:#BBB"></span>Fincas / sin dato comparable</div>` +
+  `<div><span class="sw" style="background:#fff;border:2.5px solid #1B2226"></span>Departamentos foco (borde grueso)</div>`;
+
+const ORDEN_DEP = ["Luján de Cuyo","Godoy Cruz","Maipú","Capital","Guaymallén","Las Heras"];
+let sortK = null, sortDir = -1;
+function renderTabla(){
+  const tb = document.querySelector("#tbl tbody"); tb.innerHTML="";
+  ORDEN_DEP.forEach(dep => {
+    let zs = zonas.filter(z=>z.dep===dep);
+    const vals = avisos.filter(a=>!a.ex && zs.some(z=>z.id===a.z)).map(a=>a.pm2);
+    tb.insertAdjacentHTML("beforeend",`<tr class="dep"><td>${dep}</td><td class="n">${vals.length?fmt(median(vals)):"–"}</td><td class="n">${vals.length?fmt(Math.min(...vals))+"–"+fmt(Math.max(...vals)):""}</td><td class="n">${vals.length}</td></tr>`);
+    if (sortK) zs.sort((a,b)=>{const va=sortK==="zona"?a.nom:(a[sortK]??-1), vb=sortK==="zona"?b.nom:(b[sortK]??-1); return (va>vb?1:va<vb?-1:0)*sortDir;});
+    else zs.sort((a,b)=>(b.med??-1)-(a.med??-1));
+    zs.forEach(z => {
+      const tr = document.createElement("tr"); tr.className="z"+(FOCO.has(z.dep)?" foco":"");
+      tr.innerHTML = `<td><span class="sw" style="width:10px;height:10px;background:${z.med!=null?color(z.med):"#BBB"}"></span> ${z.nom}</td><td class="n">${z.med!=null?fmt(z.med):"–"}</td><td class="n">${z.med!=null?fmt(z.min)+"–"+fmt(z.max):"fincas"}</td><td class="n">${z.n}</td>`;
+      tr.onclick = () => { map.setView([z.lat,z.lng],14); markers[z.id].openPopup(); };
+      tb.appendChild(tr);
+    });
+  });
+}
+document.querySelectorAll("#tbl th").forEach(th => th.onclick = () => {
+  const k = th.dataset.k==="rango"?"min":th.dataset.k; sortDir = (sortK===k)?-sortDir:-1; sortK=k; renderTabla(); });
+renderTabla();
+
+document.getElementById("chkAvisos").onchange = e => e.target.checked?capaAvisos.addTo(map):capaAvisos.remove();
+document.getElementById("chkLabels").onchange = e => { labelsOn = e.target.checked; syncLabels(); };
+syncLabels();
+</script>
+</body>
+</html>

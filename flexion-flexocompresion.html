@@ -321,7 +321,7 @@ header p.author{margin:2px 0 0;font-size:12.5px;letter-spacing:.02em;color:var(-
         <h3 class="mfh" style="margin-top:6px">Solicitaciones últimas vs. resistencia de diseño</h3>
         <div class="tbl-wrap">
           <table id="cmp2d">
-            <thead><tr><th>Caso</th><th class="num">Pu [t]</th><th class="num">Mu [tm]</th><th class="num">φMn a ese Pu [tm]</th><th class="num">φPn,máx [t]</th><th class="num">Mu/φMn</th><th>Resultado</th></tr></thead>
+            <thead><tr><th>Caso</th><th class="num">Pu [t]</th><th class="num">Mu [tm]</th><th class="num">Mn [tm]</th><th class="num">Md = φMn [tm]</th><th class="num">φPn,máx [t]</th><th class="num">Mu/Md</th><th>Resultado</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -974,21 +974,21 @@ function draw2D(m){
     const Pt_d=m.phiT*m.Pt;
     $('cmp2d').tBodies[0].innerHTML=loads.map(L=>{
       const Mu=show.ax==='x'?L.Mx:L.My, th=Mu>=0?th1:th2;
-      let cap=null, ok, note='';
+      let cap=null, capN=null, ok, note='';
       if(L.P>m.cap){ ok=false; note='Pu > φPn,máx'; }
       else if(L.P<Pt_d){ ok=false; note='Pu supera la tracción de diseño'; }
       else {
-        const lim=t=>{ const c=solveC(m,t,L.P,true); if(c==null) return null; const r=design(m,section(m,t,c)); return show.ax==='x'?r.Mx:r.My; };
-        const hi=lim(th1), lo=lim(th2);                                   // límites con signo a la altura Pu
+        const lim=t=>{ const c=solveC(m,t,L.P,true); if(c==null) return null; const rn=section(m,t,c), r=design(m,rn); return {d:show.ax==='x'?r.Mx:r.My, n:show.ax==='x'?rn.Mx:rn.My}; };
+        const hiL=lim(th1), loL=lim(th2), hi=hiL?hiL.d:null, lo=loL?loL.d:null;                                   // límites con signo a la altura Pu
         if(hi==null||lo==null){ ok=false; note='fuera del diagrama'; }
-        else { ok = Mu>=lo-1e-9 && Mu<=hi+1e-9; cap = Mu>=0?hi:lo;
+        else { ok = Mu>=lo-1e-9 && Mu<=hi+1e-9; cap = Mu>=0?hi:lo; capN = Mu>=0?hiL.n:loL.n;
           if(!ok && Math.abs(Mu)<1e-9) note=`a este Pu el diagrama va de ${fmt(lo,2)} a ${fmt(hi,2)} tm: M = 0 queda afuera (armadura asimétrica)`;
           else if(!ok) note='fuera del diagrama'; }
       }
       const ratio = (cap!=null && Math.abs(Mu)>1e-9 && Math.sign(cap)===Math.sign(Mu)) ? Math.abs(Mu)/Math.abs(cap) : null;
-      return `<tr><td style="font-family:var(--sans)"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${L.color};margin-right:6px;vertical-align:middle"></span>${L.name}</td><td class="num">${fmt(L.P,1)}</td><td class="num">${fmt(Mu,2)}</td><td class="num">${cap!=null?fmt(cap,2):'—'}</td><td class="num">${fmt(m.cap,1)}</td><td class="num">${ratio!=null?fmt(ratio,2):'—'}</td><td>${pill(ok, ok?'Verifica':'No verifica')} <span class="hint">${note}</span></td></tr>`;
+      return `<tr><td style="font-family:var(--sans)"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${L.color};margin-right:6px;vertical-align:middle"></span>${L.name}</td><td class="num">${fmt(L.P,1)}</td><td class="num">${fmt(Mu,2)}</td><td class="num">${capN!=null?fmt(capN,2):'—'}</td><td class="num">${cap!=null?fmt(cap,2):'—'}</td><td class="num">${fmt(m.cap,1)}</td><td class="num">${ratio!=null?fmt(ratio,2):'—'}</td><td>${pill(ok, ok?'Verifica':'No verifica')} <span class="hint">${note}</span></td></tr>`;
     }).join('');
-    $('cmp2dTxt').textContent = `Flexocompresión recta según ${show.ax==='x'?'x (Mux)':'y (Muy)'}: se toma solo la componente del momento en esta dirección; para el caso con los dos momentos ver "Verificación de casos" (oblicua). φMn es la capacidad de diseño a la altura Pu en la rama del signo de Mu.`;
+    $('cmp2dTxt').textContent = `Flexocompresión recta según ${show.ax==='x'?'x (Mux)':'y (Muy)'}: se toma solo la componente del momento en esta dirección; para el caso con los dos momentos ver "Verificación de casos" (oblicua). Mn es el momento nominal y Md = φ·Mn el de diseño, ambos a la altura Pu en la rama del signo de Mu.`;
   }
   $('pts').tBodies[0].innerHTML=rows.map(([n,c,r])=>`<tr><td style="font-family:var(--sans)">${n}</td><td class="num">${c===0?'—':c===Infinity?'∞':fmt(c,2)}</td><td class="num">${r?fmt(r[comp],3):'—'}</td><td class="num">${r?fmt(r.P,2):'—'}</td></tr>`).join('');
 }
@@ -1343,7 +1343,7 @@ async function buildMemo(){
     H1('Flexocompresión recta según '+(show.ax==='x'?'x (M<sub>ux</sub>)':'y (M<sub>uy</sub>)'));
     const u2=await plotPNG('p2d',1300,850); if(u2){ b.push(Wimg(u2,14,850/1300,'')); cap('Diagrama de interacción nominal y de diseño, con las solicitaciones.'); }
     const pt=domRows('pts'); if(pt.length) b.push(Wtbl(pt,[5200,1400,1500,1500]));
-    const cm=domRows('cmp2d'); if(cm.length){ b.push(Wp('Solicitaciones últimas vs. resistencia de diseño','Heading3')); b.push(Wtbl(cm,[1500,1000,1100,1500,1300,1100,2100])); }
+    const cm=domRows('cmp2d'); if(cm.length){ b.push(Wp('Solicitaciones últimas vs. resistencia de diseño','Heading3')); b.push(Wtbl(cm,[1400,900,1000,1100,1300,1200,1000,1700])); }
     const ckBad=$('checks').querySelectorAll('.pill.bad').length, ok=allOk&&!ckBad;
     b.push(Wp(ok?'Conclusión: la sección VERIFICA para todos los casos analizados.':'Conclusión: la sección NO VERIFICA'+(allOk?' (no cumple algún control de armadura).':' en al menos un caso.'),'Result',`<w:color w:val="${ok?'2F7A4E':'8E3B5A'}"/>`));
   }
